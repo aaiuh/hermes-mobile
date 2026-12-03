@@ -35,9 +35,9 @@ fail=0
 [ "$NAME" = "app.hermesmobile" ] || { echo "✗ 包名不符：$NAME"; fail=1; }
 if [ -n "$WANT" ]; then
   [ "$VER" = "$WANT" ] || { echo "✗ 版本名不符：$VER != $WANT"; fail=1; }
-  # versionCode 只要求单调递增（每次发版 +1），不自造公式：从 1.22 重编号为 1.0 后
-  # 若继续按「主×100+次」会算出更小的值，导致已装用户覆盖安装被拒。
-  [ "$CODE" -ge 100 ] || { echo "✗ versionCode 太小：$CODE"; fail=1; }
+  # versionCode = 主版本 × 100 + 次版本（1.0 → 100、1.1 → 101）
+  EXPECT_CODE=$(( $(echo "$WANT" | cut -d. -f1) * 100 + $(echo "$WANT" | cut -d. -f2) ))
+  [ "$CODE" = "$EXPECT_CODE" ] || { echo "✗ versionCode 不符：$CODE != $EXPECT_CODE（规则：主×100+次）"; fail=1; }
 fi
 [ "$MIN" = "26" ] || { echo "✗ minSdk 应为 26，实际 $MIN"; fail=1; }
 

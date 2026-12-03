@@ -55,7 +55,7 @@ javac -Xlint:all --release 11 -classpath "$ANDROID_SDK_ROOT/platforms/android-34
 
 ## 版本号
 
-`versionName` 为 `1.x`（1.0 → 1.1 → 1.2…）；`versionCode` 每次 +1（当前从 122 起），只要求比上一版大，避免覆盖安装被拒。
+`versionName` 为 `1.x`（1.0 → 1.1 → 1.2…）；`versionCode = 主版本 × 100 + 次版本`（1.0 → 100、1.1 → 101、1.2 → 102）。
 
 ## 发版
 

@@ -178,7 +178,7 @@ dist/      发布产物
 
 每次发版按顺序做完这几步：
 
-1. 改 `android/AndroidManifest.xml`：`versionName` 递增（1.0 → 1.1 → 1.2…），`versionCode` 必须比上一版大（本仓库从 122 起步，每次 +1）
+1. 改 `android/AndroidManifest.xml`：`versionName` 递增（1.0 → 1.1 → 1.2…），`versionCode = 主版本 × 100 + 次版本`（1.0 → 100、1.1 → 101）
 2. `VERSION=<版本> bash build.sh` 出包，产物放入 `dist/`
 3. **更新本 README**：功能有变化就改对应章节，并在「版本记录」加一行；旧版本 APK 只保留在 Release，不堆在仓库
 4. 提交并推送
