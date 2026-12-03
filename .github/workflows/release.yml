@@ -1,0 +1,111 @@
+name: Release
+
+# 正式包由 CI 构建：push tag v<版本> 触发，用仓库 Secrets 里的签名密钥签包，
+# 校验签名指纹与版本号后再把 APK 挂到对应的 Release 上。
+# 手动触发（workflow_dispatch）只构建 + 校验，不发布，方便试跑。
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号（如 1.2），仅用于构建校验'
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+  # 与线上 APK 一致的签名证书指纹；换签名必须同步改这里
+  EXPECTED_CERT_SHA256: "87:A2:49:67:08:08:ED:CD:24:6D:47:C4:3E:A0:CF:EB:F4:D8:2D:6A:E4:77:19:F6:1D:0D:BF:D7:FF:1D:3F:30"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: v
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VER="${{ inputs.version }}"
+          else
+            VER="${GITHUB_REF_NAME#v}"
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "版本: $VER"
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install SDK packages
+        run: |
+          set -euo pipefail
+          SM=$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin 2>/dev/null | head -1)
+          export PATH="$SM:$PATH"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" >/dev/null
+
+      - name: Restore signing key
+        env:
+          KS_BASE64: ${{ secrets.ANDROID_KS_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KS_BASE64:-}" ]; then echo "缺少 secret ANDROID_KS_BASE64"; exit 1; fi
+          mkdir -p "$RUNNER_TEMP/ks"
+          printf '%s' "$KS_BASE64" | base64 -d > "$RUNNER_TEMP/ks/release.jks"
+          chmod 600 "$RUNNER_TEMP/ks/release.jks"
+          echo "keystore 已还原（$(stat -c%s "$RUNNER_TEMP/ks/release.jks") 字节）"
+
+      - name: Build signed APK
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          HERMES_KS: ${{ runner.temp }}/ks/release.jks
+          HERMES_KS_PASS: ${{ secrets.ANDROID_KS_PASS }}
+        run: bash android/build.sh
+
+      - name: Verify version and signature
+        env:
+          HERMES_ANDROID_TOOLCHAIN: ""
+        run: |
+          set -euo pipefail
+          APK="build/android/Hermes-${{ steps.v.outputs.version }}.apk"
+          bash scripts/verify-apk.sh "$APK" "${{ steps.v.outputs.version }}"
+          BT=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)
+          GOT=$("$BT/apksigner" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1)
+          echo "APK 证书指纹: $GOT"
+          if [ "$(echo "$GOT" | tr 'a-f' 'A-F')" != "$(echo "$EXPECTED_CERT_SHA256" | tr -d ':')" ]; then
+            echo "✗ 签名指纹与预期不一致（不是同一个签名密钥）"; exit 1
+          fi
+          echo "✓ 指纹一致"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hermes-mobile-${{ steps.v.outputs.version }}
+          path: build/android/Hermes-${{ steps.v.outputs.version }}.apk
+          retention-days: 14
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VER="${{ steps.v.outputs.version }}"
+          APK="build/android/Hermes-$VER.apk"
+          if gh release view "v$VER" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "v$VER" "$APK" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "v$VER" "$APK" --repo "$GITHUB_REPOSITORY" \
+              --title "Hermes Mobile $VER" --generate-notes
+          fi
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 5
