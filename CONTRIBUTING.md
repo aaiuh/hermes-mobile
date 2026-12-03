@@ -69,13 +69,26 @@ javac -Xlint:all --release 11 -classpath "$ANDROID_SDK_ROOT/platforms/android-34
 
 `versionName` 为 `1.x`（1.0 → 1.1 → 1.2…）；`versionCode = 主版本 × 100 + 次版本`（1.0 → 100、1.1 → 101、1.2 → 102）。
 
-## 发版
+## 发版（CI 构建）
+
+正式包由 GitHub Actions 的 `Release` 工作流构建并发布：
 
 ```bash
-# 1. 改 AndroidManifest 的 versionName / versionCode
-# 2. 更新 README（功能、版本记录）与 CHANGELOG
-# 3. 构建、校验、提交、发布（保留最近 3 个 Release）
-GH_TOKEN=… scripts/release.sh 1.12
+# 1. 改 android/AndroidManifest.xml 的 versionName / versionCode
+# 2. 更新 README（功能、版本记录）与 CHANGELOG，提交并推送
+# 3. 打 tag 推送，CI 自己构建 + 验签 + 上传 Release
+git tag v1.2 && git push origin v1.2
 ```
+
+工作流做的事：还原 Secrets 里的签名密钥 → 构建 → 校验包名/版本/minSdk → **校验证书指纹等于线上那把**（换签名必须同步改 `release.yml` 的 `EXPECTED_CERT_SHA256`）→ 上传 APK 到 `v1.2` Release（已存在则覆盖资产）。
+
+需要的仓库 Secrets：
+
+| Secret | 内容 |
+|---|---|
+| `ANDROID_KS_BASE64` | 签名库 `.jks` 的 base64（`base64 -w0 release.jks`） |
+| `ANDROID_KS_PASS` | 签名库口令 |
+
+`workflow_dispatch`（手动运行）只构建 + 校验、不发布，适合试跑。本机仍可用 `scripts/release.sh` 出包做对照，但**发布以 CI 产物为准**。
 
 `scripts/verify-apk.sh` 会检查包名、版本号、minSdk 与签名，CI 与本机都跑它。
