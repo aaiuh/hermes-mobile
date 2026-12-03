@@ -80,7 +80,7 @@ jobs:
           APK="build/android/Hermes-${{ steps.v.outputs.version }}.apk"
           bash scripts/verify-apk.sh "$APK" "${{ steps.v.outputs.version }}"
           BT=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)
-          GOT=$("$BT/apksigner" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1)
+          GOT=$("$BT/apksigner" verify --print-certs "$APK" | grep -m1 'SHA-256 digest' | sed 's/.*: //')
           echo "APK 证书指纹: $GOT"
           if [ "$(echo "$GOT" | tr 'a-f' 'A-F')" != "$(echo "$EXPECTED_CERT_SHA256" | tr -d ':')" ]; then
             echo "✗ 签名指纹与预期不一致（不是同一个签名密钥）"; exit 1
