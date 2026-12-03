@@ -1,0 +1,49 @@
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 3 * * 1'
+
+permissions:
+  contents: read
+  security-events: write
+
+env:
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: java-kotlin
+          build-mode: manual
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install platform
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          SM=$(ls -d "$SDK"/cmdline-tools/*/bin 2>/dev/null | head -1)
+          export PATH="$SM:$PATH"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-34" >/dev/null
+
+      - name: Compile for analysis
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/codeql-classes
+          javac --release 11 -classpath "$ANDROID_SDK_ROOT/platforms/android-34/android.jar" \
+            -d /tmp/codeql-classes $(find core/src android/src -name '*.java')
+
+      - uses: github/codeql-action/analyze@v3
