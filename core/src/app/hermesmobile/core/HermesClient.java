@@ -62,7 +62,7 @@ public final class HermesClient {
     private final String baseUrl;
     private final AtomicLong seq = new AtomicLong(1);
     private final Map<Long, Pending> pending = new ConcurrentHashMap<>();
-    private final CountDownLatch readyLatch = new CountDownLatch(1);
+    private volatile CountDownLatch readyLatch = new CountDownLatch(1);
     private Ws ws;
     private Events events;
     private String user = "";
@@ -228,6 +228,20 @@ public final class HermesClient {
     }
 
     /** 暂停 / 启用一个定时任务（服务端 pause / resume 两个端点）。 */
+    /** 新建定时任务（POST /api/cron/jobs）。客户端目前只在自测里用，界面没有创建入口。 */
+    public Map<String, Object> cronCreate(String name, String schedule, String prompt, String profile) throws IOException {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("name", name == null ? "" : name);
+        body.put("schedule", schedule);
+        body.put("prompt", prompt == null ? "" : prompt);
+        body.put("deliver", "local");
+        String q = (profile != null && !profile.isEmpty() && !"default".equals(profile))
+                ? "?profile=" + encode(profile) : "";
+        Http.Resp r = http.postJson("/api/cron/jobs" + q, Json.str(body));
+        if (!r.ok()) throw new IOException("创建定时任务失败: " + r.code + " " + snippet(r.body));
+        return Json.obj(r.body);
+    }
+
     public void cronSetEnabled(String jobId, boolean enabled, String profile) throws IOException {
         String q = (profile != null && !profile.isEmpty()) ? "?profile=" + encode(profile) : "";
         Http.Resp r = http.postJson("/api/cron/jobs/" + encode(jobId) + (enabled ? "/resume" : "/pause") + q, "{}");
@@ -312,6 +326,8 @@ public final class HermesClient {
 
     public void connect(Events events) throws IOException {
         this.events = events;
+        // 重连时重置就绪闸门：否则 awaitReady() 会把上一次连接的成功当成这次的（假阳性）
+        readyLatch = new CountDownLatch(1);
         Http.Resp t = http.postJson("/api/auth/ws-ticket", "{}");
         log("ws-ticket -> " + t.code);
         if (!t.ok()) throw new IOException("取 ws-ticket 失败: " + t.code + " " + snippet(t.body));

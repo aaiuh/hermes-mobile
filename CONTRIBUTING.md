@@ -40,6 +40,18 @@ javac -nowarn -d build/host $(find core/src host -name '*.java')
 java -cp build/host ProtocolTest
 ```
 
+真机/模拟器冒烟（需要一台真实网关，覆盖认证、会话、附件、定时任务、审批与流式）：
+
+```bash
+# 1) 起隔离网关（独立 HOME、独立端口，不碰生产）
+python3 cache/scratch/gw_up.py start      # 脚本在 profile 的 cache/scratch 下
+# 2) 编译并用真实接口逐项验证
+javac -nowarn -d build/smoke $(find core/src host -name '*.java')
+java -cp build/smoke SmokeTest <base> <user> <pass> [--turn]
+```
+
+`--turn` 会再跑一回合真实模型（慢、耗额度），验证流式与审批应答。
+
 静态检查（应与 CI 一致，0 警告）：
 
 ```bash
