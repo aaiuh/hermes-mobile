@@ -3,6 +3,13 @@
 版本号规则：`versionName` 为 `1.x`；`versionCode = 主版本 × 100 + 次版本`（1.0 → 100）。
 历史安装包在 Releases 里下载；本文件只记录对外可见的变化。
 
+## 1.1 — 2026-12-03
+
+修复未读红点不显示（真机复现并修）。
+
+- 根因：侧栏的会话来自两处——`/api/profiles/sessions/sidebar` 的 recents（带 `last_read_at`）与 WS `session.list` 的合并行（**不带** `last_read_at`）。红点按 `last_read_at` 与活跃时间算，合并行缺这个字段就永远判不出未读；Bot Chat 这类隐藏会话只从合并来，因此从不显示红点。
+- 修法：合并时用 `GET /api/sessions/{id}` 把 `last_read_at` / `last_activity_at` 一并补进行里（原先只补 `pinned` / `unread`）。
+
 ## 1.0 — 2026-12-03
 
 首个发布版。

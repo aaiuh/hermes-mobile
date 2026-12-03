@@ -1646,6 +1646,10 @@ public class MainActivity extends Activity {
                         Map<String, Object> meta = client.sessionMeta(id, profile);
                         if (meta.get("pinned") != null) r.put("pinned", boolOf(meta.get("pinned")));
                         if (meta.get("unread") != null) r.put("unread", meta.get("unread"));
+                        // 未读红点是按 last_read_at 与活跃时间算的；session.list 的行没有这两个字段，
+                        // 不补就永远不亮（Bot Chat 这类 hidden 会话只从这里来）。
+                        if (meta.get("last_read_at") != null) r.put("last_read_at", meta.get("last_read_at"));
+                        if (meta.get("last_activity_at") != null) r.put("last_activity_at", meta.get("last_activity_at"));
                         if (boolOf(meta.get("archived"))) archived.add(r);
                     } catch (Exception ignored) {
                         // 单条失败不影响列表
