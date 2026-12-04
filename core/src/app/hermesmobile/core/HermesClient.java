@@ -506,6 +506,9 @@ public final class HermesClient {
     public List<Map<String, Object>> sessionList(String profile, boolean includeHidden, int limit) throws Exception {
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("profile", profile);
+        // 注意：不要传 scope=stored —— 那条路只对 native 传输（桌面/TUI）开放，
+        // webapp 客户端会拿到空列表；hidden 的规范会话（Bot Chat）由 openBotChatOrFallback
+        // 按标题定位后单独打开，列表本身只反映 live/recents（与 WebApp 口径一致）。
         params.put("include_hidden", includeHidden);
         params.put("limit", limit);
         Map<String, Object> res = rpc("session.list", params, 20000);

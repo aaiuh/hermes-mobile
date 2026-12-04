@@ -26,6 +26,27 @@ public final class Probe {
             System.out.println("job=" + job);
             return;
         }
+        if ("title".equals(cmd)) {
+            c.connect(new HermesClient.Events() { });
+            if (!c.awaitReady(20000)) throw new IllegalStateException("ws 未就绪");
+            java.util.List<java.util.Map<String, Object>> rows = c.sessionByTitle(args[5], profile);
+            System.out.println("按标题 '" + args[5] + "' 命中 " + rows.size() + " 行");
+            for (java.util.Map<String, Object> r : rows) System.out.println("   " + r);
+            c.disconnect();
+            return;
+        }
+        if ("list".equals(cmd)) {
+            c.connect(new HermesClient.Events() { });
+            if (!c.awaitReady(20000)) throw new IllegalStateException("ws 未就绪");
+            java.util.List<java.util.Map<String, Object>> rows = c.sessionList(profile, true, 200);
+            System.out.println("session.list 行数=" + rows.size());
+            for (java.util.Map<String, Object> r : rows) {
+                System.out.println("   hidden=" + r.get("hidden") + " pinned=" + r.get("pinned")
+                        + " title=" + r.get("title") + " id=" + r.get("id"));
+            }
+            c.disconnect();
+            return;
+        }
         if ("submit".equals(cmd)) {
             final String sid = args[5];
             StringBuilder sb = new StringBuilder();
