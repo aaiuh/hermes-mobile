@@ -184,17 +184,31 @@ final class TodoCard {
             }
 
             sc.addView(list);
-            sc.setLayoutParams(new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, host.dp(240)));   // 超过即滚动
             // 手指在列表上滚动时，禁止外层聊天滚动抢手势（和思考卡同一处理）
             sc.setOnTouchListener((v, e) -> {
                 v.getParent().requestDisallowInterceptTouchEvent(true);
                 return false;
             });
+            // 高度自适应：内容少时按内容高（原来写死 160dp，3 条任务下面会空一大片）；
+            // 超过 240dp 才固定下来并交给滚动。
+            final int maxH = host.dp(240);
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, host.dp(160));   // 限高 160dp（约 7 行），超出可滚动
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             slp.topMargin = host.dp(4);
             card.addView(sc, slp);
+            // 用布局回调而不是 post：post 只跑一次，且常常在 list 完成测量之前执行，
+            // getHeight() 拿到 0 就直接返回，高度就永远停在默认值。
+            list.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                int contentH = b - t;
+                if (contentH <= 0) return;
+                LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) sc.getLayoutParams();
+                int want = Math.min(contentH, maxH);
+                if (p.height != want) {
+                    p.height = want;
+                    sc.setLayoutParams(p);
+                    host.onCardLayoutChanged();
+                }
+            });
         }
 
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
