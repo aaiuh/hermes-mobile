@@ -6,11 +6,14 @@
  */
 package app.hermesmobile.core;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -883,6 +886,67 @@ public final class HermesClient {
         if (!out.containsKey("path")) out.put("path", "");
         if (!out.containsKey("mime_type")) out.put("mime_type", m);
         return out;
+    }
+
+    /**
+     * 非图片文件上传（/api/chat/file-upload）。
+     *
+     * 该接口只接受 multipart/form-data 的 `file` 字段（JSON 会 422），
+     * 所以这里手拼 multipart，body 是原始字节、不走 UTF-8 编码。
+     *
+     * 返回里带 path，提交时把它放进 attachments 即可。
+     */
+    public Map<String, Object> uploadFile(byte[] bytes, String filename, String mime, String profile)
+            throws IOException {
+        String name = (filename == null || filename.isEmpty()) ? "file.bin" : filename;
+        String m = (mime == null || mime.isEmpty()) ? guessMime(name) : mime;
+        String boundary = "----HermesMobile" + Long.toHexString(System.nanoTime());
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+
+        // 字段 1：file
+        write(buf, "--" + boundary + "\r\n");
+        write(buf, "Content-Disposition: form-data; name=\"file\"; filename=\"" + escapeName(name) + "\"\r\n");
+        write(buf, "Content-Type: " + m + "\r\n\r\n");
+        buf.write(bytes);
+        write(buf, "\r\n--" + boundary + "--\r\n");
+
+        String path = "/api/chat/file-upload";
+        if (profile != null && !profile.isEmpty() && !"default".equals(profile)) {
+            path += "?profile=" + encode(profile);
+        }
+        Http.Resp r = http.postBytes(path, buf.toByteArray(),
+                "multipart/form-data; boundary=" + boundary);
+        log("file-upload -> " + r.code);
+        if (!r.ok()) throw new IOException("文件上传失败: " + r.code + " " + snippet(r.body));
+        Map<String, Object> out = Json.obj(r.body);
+        if (!out.containsKey("path")) out.put("path", "");
+        if (!out.containsKey("mime_type")) out.put("mime_type", m);
+        return out;
+    }
+
+    private static void write(ByteArrayOutputStream buf, String s) throws IOException {
+        buf.write(s.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** 文件名里的引号与换行会破坏 multipart 头，替换掉。 */
+    private static String escapeName(String name) {
+        return name.replace("\"", "'").replace("\r", " ").replace("\n", " ");
+    }
+
+    /** 按扩展名猜 MIME；猜不到用 application/octet-stream。 */
+    static String guessMime(String name) {
+        String n = name.toLowerCase(Locale.US);
+        if (n.endsWith(".png")) return "image/png";
+        if (n.endsWith(".jpg") || n.endsWith(".jpeg")) return "image/jpeg";
+        if (n.endsWith(".gif")) return "image/gif";
+        if (n.endsWith(".webp")) return "image/webp";
+        if (n.endsWith(".pdf")) return "application/pdf";
+        if (n.endsWith(".txt") || n.endsWith(".log") || n.endsWith(".md")) return "text/plain";
+        if (n.endsWith(".json")) return "application/json";
+        if (n.endsWith(".csv")) return "text/csv";
+        if (n.endsWith(".zip")) return "application/zip";
+        if (n.endsWith(".apk")) return "application/vnd.android.package-archive";
+        return "application/octet-stream";
     }
 
     /** 附件：图片走 image.attach_bytes（挂在会话上，随后 prompt.submit 一起发）。 */

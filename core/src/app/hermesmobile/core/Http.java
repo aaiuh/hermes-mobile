@@ -106,6 +106,47 @@ public final class Http {
         return requestInternal(method, path, body, contentType, null, false);
     }
 
+    /**
+     * 发二进制 body（multipart 上传用）。
+     *
+     * 不走重定向：上传请求带一次性 boundary，跟随 302 后 body 语义已变；
+     * 而且上传失败应该直接报错，而不是悄悄跟到登录页。
+     */
+    public Resp postBytes(String path, byte[] body, String contentType) throws IOException {
+        String url = absolute(path);
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            c.setRequestMethod("POST");
+            c.setConnectTimeout(timeoutMs);
+            c.setReadTimeout(timeoutMs);
+            c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("Accept", "application/json");
+            c.setRequestProperty("Accept-Encoding", "identity");
+            c.setRequestProperty("User-Agent", "HermesNative/2.0");
+            String cookie = cookieHeader(url);
+            if (!cookie.isEmpty()) c.setRequestProperty("Cookie", cookie);
+            if (contentType != null) c.setRequestProperty("Content-Type", contentType);
+            c.setDoOutput(true);
+            c.setFixedLengthStreamingMode(body.length);
+            try (OutputStream out = c.getOutputStream()) {
+                out.write(body);
+            }
+            int code = c.getResponseCode();
+            Map<String, String> headers = new LinkedHashMap<>();
+            for (Map.Entry<String, List<String>> e : c.getHeaderFields().entrySet()) {
+                if (e.getKey() == null || e.getValue() == null || e.getValue().isEmpty()) continue;
+                String key = e.getKey().toLowerCase(Locale.US);
+                headers.put(key, e.getValue().get(0));
+                if ("set-cookie".equals(key)) {
+                    for (String raw : e.getValue()) storeCookie(url, raw);
+                }
+            }
+            return new Resp(code, read(c, code), headers);
+        } finally {
+            c.disconnect();
+        }
+    }
+
     /** finalUrlOut 由调用者提供，只接收本次请求的最终 URL，避免共享可变字段带来串扰。 */
     private Resp requestInternal(String method, String path, String body, String contentType,
                                  String[] finalUrlOut) throws IOException {

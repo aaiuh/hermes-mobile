@@ -80,12 +80,10 @@ final class StatsPanel {
 
         host.statTurnView = statText("0 轮 0 步");
         LinearLayout c1 = statCell(TdIcon.CLOCK, host.statTurnView);
-        c1.setOnClickListener(v -> showStatsDialog());
         host.statsRow.addView(c1);
 
         host.statTokenView = statText("0 tok");
         LinearLayout c2 = statCell(TdIcon.CHART, host.statTokenView);
-        c2.setOnClickListener(v -> showTokenDialog());
         host.statsRow.addView(c2);
 
         LinearLayout c3 = new LinearLayout(host);
@@ -99,7 +97,6 @@ final class StatsPanel {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         plp.leftMargin = host.dp(4);
         c3.addView(host.statPctView, plp);
-        c3.setOnClickListener(v -> showContextDialog());
         host.statsRow.addView(c3);
 
         // 不再用「弹性空隙」把第四格顶到最右：那样前三格挤在一起、中间一大段空，看着有远有近。

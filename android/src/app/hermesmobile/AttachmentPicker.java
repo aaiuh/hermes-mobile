@@ -277,21 +277,25 @@ final class AttachmentPicker {
                         addChip(chipName, true, uri, att.isEmpty() ? null : att);
                     });
                 } else {
-                    Map<String, Object> out;
-                    try {
-                        out = session.client().attachFile(sid, bytes, name, mime);
-                    } catch (Exception first) {
-                        HermesClient.log("file.attach 失败(" + first.getMessage() + ")，resume 后重试");
-                        session.client().resume(sid, session.profile());
-                        out = session.client().attachFile(sid, bytes, name, mime);
+                    // 非图片走 HTTP multipart（/api/chat/file-upload）。
+                    // 原来的 file.attach 是 WS 方法，当前网关不支持（unknown method），实测必失败。
+                    Map<String, Object> out = session.client().uploadFile(
+                            bytes, name, mime, session.profile());
+                    final String path = str(out.get("path"), "");
+                    final String mimeOut = str(out.get("mime_type"), mime);
+                    final long size = (long) ContentFormat.num(out.get("size"));
+                    final Map<String, Object> att = new java.util.LinkedHashMap<>();
+                    if (!path.isEmpty()) {
+                        att.put("path", path);
+                        att.put("mime", mimeOut);
                     }
-                    final String ref = str(out.get("ref_text"), "");
+                    final String chipName = name;
                     theme.ui().post(() -> {
-                        addChip(name, false, null, null);
-                        if (!ref.isEmpty()) {
-                            String cur = panel.input().getText().toString();
-                            panel.input().setText(cur.isEmpty() ? ref : cur + " " + ref);
-                            panel.input().setSelection(panel.input().getText().length());
+                        addChip(chipName, false, null, att.isEmpty() ? null : att);
+                        if (att.isEmpty()) {
+                            actions.toast("上传成功但没拿到路径，无法附加");
+                        } else {
+                            HermesClient.log("文件已上传 " + path + " (" + size + "B)");
                         }
                     });
                 }

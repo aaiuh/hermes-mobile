@@ -16,54 +16,13 @@ import java.util.Map;
 import static app.hermesmobile.MainActivity.boolOf;
 import static app.hermesmobile.MainActivity.str;
 
-/** 会话长按菜单与 Markdown 导出；只做动作，不参与列表渲染。 */
+/** 会话长按菜单；只做动作，不参与列表渲染。 */
 final class SessionActions {
 
     private final MainActivity host;
 
     SessionActions(MainActivity host) {
         this.host = host;
-    }
-
-    /** 把会话导出成 Markdown 并通过系统分享（不写存储权限）。 */
-    private void export(final String sid, final String title) {
-        TdToast.show(host, "正在整理会话…");
-        host.bg(() -> {
-            try {
-                // 单次最多 100 条（网关限制），够导出普通会话
-                List<Map<String, Object>> got0 = host.client.messages(sid, host.profile, 100);
-                final List<Map<String, Object>> all = got0 == null
-                        ? new ArrayList<Map<String, Object>>() : got0;
-                StringBuilder sb = new StringBuilder();
-                sb.append("# ").append(title == null || title.isEmpty() ? "会话" : title).append("\n\n");
-                for (Map<String, Object> m : all) {
-                    String role = str(m.get("role"), "");
-                    String text = str(m.get("content"), str(m.get("text"), ""));
-                    if (text == null || text.trim().isEmpty()) continue;
-                    sb.append("user".equals(role) ? "**我：**\n" : "**Hermes：**\n")
-                            .append(text.trim()).append("\n\n");
-                }
-                final String md = sb.toString();
-                final String fname = (title == null || title.isEmpty() ? "hermes-session" : title)
-                        .replaceAll("[\\\\/:*?\"<>|]", "_") + ".md";
-                java.io.File dir = new java.io.File(host.getExternalFilesDir(null), "exports");
-                if (!dir.exists()) dir.mkdirs();
-                java.io.File out = new java.io.File(dir, fname);
-                java.io.FileOutputStream fos = new java.io.FileOutputStream(out);
-                fos.write(md.getBytes("UTF-8"));
-                fos.close();
-                host.ui.post(() -> {
-                    Intent share = new Intent(Intent.ACTION_SEND);
-                    share.setType("text/plain");
-                    share.putExtra(Intent.EXTRA_SUBJECT, fname);
-                    share.putExtra(Intent.EXTRA_TEXT, md);
-                    host.startActivity(Intent.createChooser(share, "分享会话 Markdown"));
-                    TdToast.longShow(host,"已导出 " + all.size() + " 条，另存 " + out.getAbsolutePath());
-                });
-            } catch (Exception e) {
-                host.ui.post(() -> host.fail("导出失败", e));
-            }
-        });
     }
 
     /** 长按消息：复制 / 引用回复 / 朗读。 */
@@ -103,7 +62,7 @@ final class SessionActions {
         }
     }
 
-    /** 长按会话行：重命名 / 置顶 / 归档 / 导出 / 删除。 */
+    /** 长按会话行：重命名 / 置顶 / 归档 / 删除。 */
     void sessionMenu(final Map<String, Object> row) {
         final String id = str(row.get("session_id"), str(row.get("id"), ""));
         if (id.isEmpty()) return;
@@ -114,7 +73,6 @@ final class SessionActions {
                 "重命名",
                 pinned ? "取消置顶" : "置顶",
                 archived ? "取消归档" : "归档",
-                "导出 / 分享 Markdown",
                 "删除"
         }, which -> {
             if (which == 0) {
@@ -171,8 +129,6 @@ final class SessionActions {
                     }
                 });
             } else if (which == 3) {
-                export(id, title);
-            } else if (which == 4) {
                 Dialogs.message(host, "删除会话", "「" + (title.isEmpty() ? id : title) + "」将从列表中移除，不可恢复。",
                         new String[]{"删除", "取消"}, new Runnable[]{
                                 () -> host.bg(() -> {
