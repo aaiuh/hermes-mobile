@@ -1,0 +1,28 @@
+# 构建产物（发布用的 APK 放 dist/）
+build/
+android/build/
+
+# Python / 测试产物：脚本与证据都不入库
+__pycache__/
+*.py[cod]
+.pytest_cache/
+workspace/
+
+# 签名材料：私钥与口令永不入库
+*.jks
+*.keystore
+android/.keystore.env
+
+# 编辑器 / 系统
+.idea/
+*.iml
+.gradle/
+.DS_Store
+
+# 编辑备份 / 临时副本
+*.bak
+*.bak-*
+*.v*-bak
+*.orig
+*.rej
+.venv/

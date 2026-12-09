@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  明文流量策略：
+  - 允许明文是为了直连局域网网关（如 http://<网关IP>:9120）
+  - 这里显式声明策略，便于审计：base-config 放开明文，app 内仍会对
+    「http:// + 非私网地址」给出风险提示（见 LoginActivity）
+  - 若将来只走 HTTPS，把 cleartextTrafficPermitted 改成 false 即可
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
