@@ -141,7 +141,7 @@ public class MainActivity extends Activity {
     private TurnSyncController turnSync;
     /** 主题/字号重建时保留 WS，不让用户看到「重连服务端」。 */
     String sessionFilter = "";
-    private int lastBottomH;
+    int lastBottomH;
     View composer;                            // 输入胶囊整行（限高计算用）
     boolean autoOpened;                       // 启动时自动回到上次会话，只做一次
     /** 置顶/取消置顶后，服务端列表快照可能晚一拍；短时保留本地值，避免 600ms 刷新把手势结果盖掉。 */

@@ -34,6 +34,9 @@ final class ChatArea {
         /** 底部停靠区高度变化后，重算聊天区留白。 */
         void applyBottomPadding();
 
+        /** 回报底部停靠区当前高度（px），宿主据此决定留白多少。 */
+        void onBottomHeight(int heightPx);
+
         /** 滚到底。 */
         void scrollToBottomInstant();
     }
@@ -131,28 +134,6 @@ final class ChatArea {
     }
 
     /**
-     * 底部停靠区变高时把聊天区留白同步抬高，否则内容会被卡片挡住。
-     *
-     * 用 host.isFollowing() 而不是重新判「是否贴底」：卡片一次变高可能超过容差，
-     * 会把「用户没动」误判成「用户上翻了」从而停止跟随，最后一条被压住半截。
-     */
-    void watchBottomHeight() {
-        bottom.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            int h = v.getHeight();
-            if (h == lastBottomH) return;
-            boolean wasFollowing = host.isFollowing();
-            lastBottomH = h;
-            host.applyBottomPadding();
-            if (wasFollowing) {
-                host.scrollToBottomInstant();
-                scroll.post(() -> {
-                    if (host.isFollowing()) host.scrollToBottomInstant();
-                });
-            }
-        });
-    }
-
-    /**
      * 底部停靠区变高时同步抬高聊天区留白，否则内容会被卡片挡住。
      *
      * 只由 [Host.isFollowing]（用户自己的滚动意图）决定是否跟随：
@@ -168,6 +149,8 @@ final class ChatArea {
             if (h == lastBottomH) return;
             boolean wasFollowing = host.isFollowing();
             lastBottomH = h;
+            // 关键：把新高度回给宿主，否则留白永远停在初始值，卡片变高就压住历史消息
+            host.onBottomHeight(h);
             host.applyBottomPadding();
             if (wasFollowing) {
                 host.scrollToBottomInstant();

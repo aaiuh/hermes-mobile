@@ -231,6 +231,15 @@ final class MainHosts {
 
             public void applyBottomPadding() { m.applyChatBottomPadding(); }
 
+            /**
+             * 底部停靠区高度回报。
+             *
+             * 这是「历史消息被审批卡/任务卡/输入框挡住」的修复点：
+             * 原来 ChatArea 只在自己内部记高度，MainActivity.lastBottomH 一直是 0，
+             * applyChatBottomPadding() 就永远用固定的 110dp 兜底值，卡片一多就压住内容。
+             */
+            public void onBottomHeight(int heightPx) { m.lastBottomH = heightPx; }
+
             public void scrollToBottomInstant() { m.scrollToBottomNoFocus(); }
         };
     }
