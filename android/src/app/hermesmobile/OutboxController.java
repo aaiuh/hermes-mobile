@@ -29,6 +29,8 @@ final class OutboxController {
     private final CardHost.PanelHost panel;
     private final CardHost.UiActions actions;
     private final List<String> messages = new ArrayList<>();
+    /** 队列卡是否折叠（只显示卡头）。折叠状态不落盘，属于纯浏览态。 */
+    private boolean collapsed;
     private LinearLayout outboxBox;
 
     OutboxController(CardHost.ThemeHost theme, CardHost.ClientHost session,
@@ -92,10 +94,30 @@ final class OutboxController {
         tail.setTextColor(theme.colorMuted());
         tail.setTextSize(TdUi.FONT_XS);
         LinearLayout.LayoutParams tailLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tailLp.leftMargin = theme.dp(TdUi.SP_S);
         headRow.addView(tail, tailLp);
+
+        // 收起/展开：队列多的时候很占地方，默认展开，点一下折叠成一行
+        View toggle = TdIcon.view(theme.context(),
+                collapsed ? TdIcon.CHEVRON_RIGHT : TdIcon.CHEVRON_DOWN, 16, theme.colorMuted());
+        LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(theme.dp(16), theme.dp(16));
+        toggleLp.leftMargin = theme.dp(TdUi.SP_S);
+        headRow.addView(toggle, toggleLp);
+        headRow.setOnClickListener(v -> {
+            collapsed = !collapsed;
+            renderOutbox();
+        });
         card.addView(headRow);
+
+        // 收起时只留卡头，正文与按钮都不画
+        if (collapsed) {
+            LinearLayout.LayoutParams clp0 = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp0.topMargin = theme.dp(TdUi.SP_XS);
+            outboxBox.addView(card, clp0);
+            return;
+        }
 
         for (int i = 0; i < messages.size(); i++) {
             final int idx = i;
@@ -110,10 +132,14 @@ final class OutboxController {
                 card.addView(line, llp);
             }
 
-            LinearLayout row = new LinearLayout(theme.context());
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setMinimumHeight(theme.dp(TdUi.CELL_MIN));   // 规范：单行最小 48dp
+            // 单行紧凑布局：正文占左侧剩余宽度，右侧是操作按钮。
+            // 之前两行布局在 6 条消息时会占满整屏，正文也仍被截断。
+            LinearLayout item = new LinearLayout(theme.context());
+            item.setOrientation(LinearLayout.HORIZONTAL);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setMinimumHeight(theme.dp(44));
+
+            final String editing = messages.get(i);
 
             TextView t = new TextView(theme.context());
             t.setText((i + 1) + ". " + messages.get(i));
@@ -121,26 +147,20 @@ final class OutboxController {
             t.setTextSize(TdUi.FONT_S);
             t.setSingleLine(true);
             t.setEllipsize(TextUtils.TruncateAt.END);
-            // 弹窗期间队列可能被自动续发，改之前按内容重新定位，别用旧下标
-            final String editing = messages.get(i);
-            t.setOnClickListener(v -> Dialogs.input(theme.activity(), "编辑排队消息", editing, text -> {
-                int pos = messages.indexOf(editing);
-                if (pos < 0) return;
-                String val = text == null ? "" : text.trim();
-                if (val.isEmpty()) messages.remove(pos); else messages.set(pos, val);
-                renderOutbox();
-                saveOutbox();
-            }));
-            row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            t.setOnClickListener(v -> editItem(editing));   // 点正文编辑
+            item.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-            // 回合进行中，每条都给「插话」：不打断当前轮的补充/纠偏入口
+            LinearLayout row = new LinearLayout(theme.context());
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+
             if (state.turnRunning()) {
-                row.addView(textButton("插话", TdUi.BRAND_HOVER, () -> interjectItem(idx)));
+                row.addView(smallAction("插话", () -> interjectItem(idx)));
             }
-
-            // 队首＝文字按钮「发送」；其余＝上移图标（视觉 16dp，热区 44dp）
             if (i == 0) {
-                row.addView(textButton("发送", TdUi.BRAND_HOVER, () -> sendQueueItemNow(0)));
+                // 队首：回合中「打断」（直接打断并发送），空闲时「发送」
+                row.addView(smallAction(state.turnRunning() ? "打断" : "发送",
+                        () -> sendQueueItemNow(0)));
             } else {
                 row.addView(iconAction(TdIcon.CHEVRON_UP, TdUi.BRAND_HOVER,
                         () -> {
@@ -148,15 +168,16 @@ final class OutboxController {
                             String moved = messages.remove(idx);
                             messages.add(idx - 1, moved);
                             renderOutbox();
-                            saveOutbox();       // 顺序变了要落盘，否则刷新回来顺序还原
+                            saveOutbox();
                         }));
             }
-            row.addView(textButton("删除", theme.colorMuted(), () -> {
+            row.addView(iconAction(TdIcon.TRASH, theme.colorMuted(), () -> {
                 if (idx < messages.size()) messages.remove(idx);
                 renderOutbox();
-                saveOutbox();       // 删除也要落盘，否则刷新后「删掉的」又回来了
+                saveOutbox();
             }));
-            card.addView(row);
+            item.addView(row);
+            card.addView(item);
         }
 
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
@@ -204,7 +225,7 @@ final class OutboxController {
     /** 行内图标按钮：视觉 16dp，热区 44×44dp（TDesign 图标按钮规范）。 */
     View iconAction(String name, int color, Runnable onClick) {
         FrameLayout holder = new FrameLayout(theme.context());
-        holder.setLayoutParams(new LinearLayout.LayoutParams(theme.dp(TdUi.TOUCH_MIN), theme.dp(TdUi.TOUCH_MIN)));
+        holder.setLayoutParams(new LinearLayout.LayoutParams(theme.dp(36), theme.dp(TdUi.TOUCH_MIN)));
         View icon = TdIcon.view(theme.context(), name, 16, color);
         FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(theme.dp(16), theme.dp(16));
         ilp.gravity = Gravity.CENTER;
@@ -258,51 +279,37 @@ final class OutboxController {
         });
     }
 
+    /**
+     * 队首「打断」：立刻停掉当前这一轮并发送这条。
+     *
+     * 不再弹确认框——插话已有独立按钮，点「打断」就是明确要打断，
+     * 再问一次反而多一步。回合空闲时等同直接发送。
+     */
     void sendQueueItemNow(final int index) {
         final int idx = index;
         if (idx < 0 || idx >= messages.size()) return;
+        final String target = messages.get(idx);
+
         if (!state.turnRunning()) {
-            String text = messages.remove(idx);
+            messages.remove(idx);
             renderOutbox();
             saveOutbox();
-            panel.input().setText(text);
+            panel.input().setText(target);
             actions.send();
             return;
         }
-        final String target = messages.get(idx);
-        final String preview = target.length() > 60 ? target.substring(0, 60) + "…" : target;
-        // 回合进行中给三选一，绝不静默打断
-        Dialogs.list(theme.activity(), "怎么发这一条？", new String[]{
-                        "插话发送 · 不打断本轮，立刻补充给正在运行的一轮",
-                        "打断并发送 · 先停掉当前这一轮（会丢失未完成输出）",
-                        "取消"},
-                which -> {
-                    if (which == 0) { interjectItem(idx); return; }
-                    if (which != 1) return;
-                    confirmInterrupt(idx, target, preview);
-                });
-    }
 
-    /** 打断并发送：有破坏性，必须二次确认。 */
-    private void confirmInterrupt(final int idx, final String target, String preview) {
-        Dialogs.message(theme.activity(), "打断并发送",
-                "会先打断当前这一轮，然后马上发这条消息：\n\n" + preview,
-                new String[]{"打断并发送", "再等等"}, new Runnable[]{
-                        () -> {
-                            // 弹窗期间队列可能被自动续发过，按内容重新定位，别用旧下标
-                            int pos = messages.indexOf(target);
-                            if (pos < 0) return;
-                            messages.remove(pos);
-                            messages.add(0, target);     // 顶到队首，回合一停就发它
-                            renderOutbox();
-                            saveOutbox();
-                            actions.stopTurn();
-                            waitThenFlush(12);
-                        },
-                        null
-                });
+        // 顶到队首，回合一停就发它（弹窗期间可能被自动续发过，按内容重新定位）
+        int pos = messages.indexOf(target);
+        if (pos < 0) return;
+        messages.remove(pos);
+        messages.add(0, target);
+        renderOutbox();
+        saveOutbox();
+        actions.stopTurn();
+        actions.toast("已打断，正在发送");
+        waitThenFlush(12);
     }
-
     /** 打断后等回合真正停下再发，最多等 N 秒。 */
     void waitThenFlush(final int attempts) {
         if (messages.isEmpty()) return;
@@ -331,4 +338,39 @@ final class OutboxController {
         actions.send();
     }
 
+
+    /**
+     * 编辑一条排队消息。
+     *
+     * 按内容重新定位而不是用旧下标：弹窗打开期间队列可能被自动续发过。
+     * 清空内容等于删除这一条。
+     */
+    private void editItem(final String original) {
+        Dialogs.input(theme.activity(), "编辑排队消息", original, text -> {
+            int pos = messages.indexOf(original);
+            if (pos < 0) {
+                actions.toast("这条已被发送或删除");
+                return;
+            }
+            String val = text == null ? "" : text.trim();
+            if (val.isEmpty()) messages.remove(pos);
+            else messages.set(pos, val);
+            renderOutbox();
+            saveOutbox();
+        });
+    }
+
+    /** 紧凑文字按钮：13sp、热区 40dp，比普通按钮窄，用来在单行里塞得下。 */
+    private TextView smallAction(String label, Runnable onClick) {
+        TextView b = new TextView(theme.context());
+        b.setText(label);
+        b.setTextColor(TdUi.BRAND_HOVER);
+        b.setTextSize(TdUi.FONT_XS);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(theme.dp(TdUi.SP_XS), 0, theme.dp(TdUi.SP_XS), 0);
+        b.setMinWidth(0);
+        b.setMinHeight(theme.dp(40));
+        b.setOnClickListener(v -> onClick.run());
+        return b;
+    }
 }
