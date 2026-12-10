@@ -49,6 +49,21 @@ final class SessionOpenController {
                 .apply();
         host.autoOpened = true;   // 已经明确打开了某个会话，启动恢复不再插手
         host.paintProfileChip();
+        // 界面重建 + 这份历史已在内存里：直接同步重绘，不经过后台线程。
+        // 原来的路径是「主线程清空视图 → 后台线程取数据 → 主线程再填充」，
+        // 中间那段空窗就是用户看到的「聊天区空白好几秒」。
+        SessionLoader.Loaded cachedNow = host.app.lastLoaded;
+        if (host.isUiRebuild() && cachedNow != null && sid.equals(host.app.lastLoadedSid)) {
+            long t0 = android.os.SystemClock.uptimeMillis();
+            final int before = host.chatBox.getChildCount();
+            host.chatBox.removeAllViews();
+            host.setStatus("已连接");
+            renderLoaded(cachedNow, sid);
+            android.util.Log.i("HermesTheme", "同步重绘: 清空后空窗=" + (android.os.SystemClock.uptimeMillis()-t0)
+                    + "ms, 之前=" + before + " 之后=" + host.chatBox.getChildCount());
+            return;
+        }
+
         host.chatBox.removeAllViews();
         host.cards.approvals().clearApprovals();
         host.turns.reset();
@@ -70,6 +85,10 @@ final class SessionOpenController {
                 // 这样重建是瞬时的，用户看不到聊天区空掉再填。
                 SessionLoader.Loaded cached = host.app.lastLoaded;
                 final SessionLoader.Loaded data;
+                android.util.Log.i("HermesTheme", "open: uiRebuild=" + host.isUiRebuild()
+                        + " cached=" + (cached != null)
+                        + " lastSid=" + host.app.lastLoadedSid
+                        + " sid=" + sid);
                 if (host.isUiRebuild() && cached != null && sid.equals(host.app.lastLoadedSid)) {
                     data = cached;
                 } else {
@@ -84,92 +103,7 @@ final class SessionOpenController {
                 final Long genNow = data.generation;
                 final List<Map<String, Object>> pending = data.pending;
                 if (!resumeOk) host.ui.postDelayed(() -> { if (!host.isFinishing()) host.syncTurnState(); }, 2000);
-                host.ui.post(() -> {
-                    for (Map<String, Object> mm : msgs) {
-                        String role = str(mm.get("role"), "");
-                        String text = host.textOf(mm.get("content"));
-                        String reasoning = host.reasoningOf(mm);
-                        if ("user".equals(role)) {
-                            List<String> inline = host.cards.attachments().images().imageUrlsOf(mm.get("content"));
-                            // 正文已经剥掉了 data URI 与 [用户附图: 路径]，
-                            // 这里单独把降级留下的本机路径收出来当图显示
-                            List<String> degraded = host.attachPathsOf(mm.get("content"));
-                            boolean hasText = text != null && !text.trim().isEmpty();
-                            // 本机副本按「会话 + 正文」找回；正文为空时用空串查（纯图消息）
-                            List<String> local = host.cards.attachments().sentImages()
-                                    .localImagesFor(sid, hasText ? text : "");
-                            if (!degraded.isEmpty() && degraded.size() != local.size()) {
-                                List<String> merged = new ArrayList<>(local);
-                                for (String p : degraded) if (!merged.contains(p)) merged.add(p);
-                                local = merged;
-                            }
-                            // 文字、内联图、本机副本三者都没有才是真的空消息
-                            if (!hasText && inline.isEmpty() && local.isEmpty()) continue;
-                            host.addUserMessage(hasText ? text : "", null, inline, local);
-                            continue;
-                        }
-                        if (!"assistant".equals(role)) continue;
-                        // 历史里的思考过程：默认收起，点标题展开（和实时卡同款）
-                        if (host.showReasoning && !reasoning.isEmpty()) {
-                            host.cards.thinking().renderHistory(reasoning);
-                        }
-                        if (text == null || text.trim().isEmpty()) continue;
-                        host.addAssistantMessage(text);
-                    }
-                    if (host.chatBox.getChildCount() > 0) host.emptyState.setVisibility(View.GONE);
-                    // 还有更早的：顶部给一个入口，按页加大拉取条数后重绘
-                    if (msgs.size() >= host.session.msgLimit) {
-                        TextView more = new TextView(host);
-                        more.setText("加载更早的消息");
-                        more.setTextColor(host.ACCENT);
-                        more.setTextSize(TdUi.FONT_XS);
-                        more.setGravity(Gravity.CENTER);
-                        more.setPadding(0, host.dp(8), 0, host.dp(16));
-                        more.setOnClickListener(v -> {
-                            host.session.msgLimit += 80;
-                            host.session.wantTop = true;
-                            if (host.session.row != null) host.openSession(host.session.row);
-                        });
-                        host.chatBox.addView(more, 0);
-                    }
-                    // 任务卡跟随会话：先清空再用 resume 带回来的 todo_state 重建
-                    host.todoSuppressed = false;
-                    host.cards.resetTodo();
-                    if (todoState instanceof Map) {
-                        Map<?, ?> ts = (Map<?, ?>) todoState;
-                        host.cards.renderTodos(CardHost.mapsOf(ts.get("todos")), CardHost.intOf(ts.get("revision"), 0));
-                    }
-                    host.setStatus("已连接");
-                    // 统计条：轮数按历史里的用户消息数，其余走 session.stats
-                    host.userTurns = 0;
-                    for (Map<String, Object> mm : msgs) {
-                        if ("user".equals(str(mm.get("role"), ""))) host.userTurns++;
-                    }
-                    host.lastStats = null;
-                    host.applyStats(null);
-                    host.refreshStats();
-                    host.loadModelInfo();
-                    // 切走再回来：resume 成功才覆盖运行态；失败时保留旧状态，避免把「停止」误画成「发送」
-                    if (resumeOk) {
-                        host.session.running = runningNow;
-                        host.session.generation = genNow;
-                    }
-                    host.paintSendButton();
-                    if (host.session.wantTop) {
-                        host.session.wantTop = false;
-                        host.chatScroll.post(() -> host.chatScroll.scrollTo(0, 0));
-                    } else {
-                        host.scrollBottom();
-                    }
-                    host.renderDrawer();
-                    for (Object o : pending) {
-                        if (o instanceof Map) {
-                            @SuppressWarnings("unchecked")
-                            Map<String, Object> ap = (Map<String, Object>) o;
-                            host.cards.approvals().addApprovalCard(ap.get("request_id"), ap);
-                        }
-                    }
-                });
+                host.ui.post(() -> renderLoaded(data, sid));
             } catch (Exception e) {
                 host.ui.post(() -> host.setStatus("历史加载失败：" + e.getMessage()));
             }
@@ -230,5 +164,108 @@ final class SessionOpenController {
             if (sid.equals(sidOf(row))) return true;
         }
         return false;
+    }
+
+    /**
+     * 把一份已加载的历史铺到聊天区。
+     *
+     * 缓存复用（切主题重建）与真实加载共用这一段，保证两条路径渲染完全一致。
+     */
+    private void renderLoaded(final SessionLoader.Loaded data, final String sid) {
+        final List<Map<String, Object>> msgs = data.msgs;
+        final boolean resumeOk = data.resumeOk();
+        final Object todoState = data.todoState;
+        final boolean runningNow = data.runningNow;
+        final Long genNow = data.generation;
+        final List<Map<String, Object>> pending = data.pending;
+                android.util.Log.i("HermesTheme", "render: msgs=" + msgs.size()
+                        + " chatBoxChildren=" + host.chatBox.getChildCount()
+                        + " chatBoxH=" + host.chatBox.getHeight()
+                        + " chatScrollH=" + host.chatScroll.getHeight());
+                for (Map<String, Object> mm : msgs) {
+                    String role = str(mm.get("role"), "");
+                    String text = host.textOf(mm.get("content"));
+                    String reasoning = host.reasoningOf(mm);
+                    if ("user".equals(role)) {
+                        List<String> inline = host.cards.attachments().images().imageUrlsOf(mm.get("content"));
+                        // 正文已经剥掉了 data URI 与 [用户附图: 路径]，
+                        // 这里单独把降级留下的本机路径收出来当图显示
+                        List<String> degraded = host.attachPathsOf(mm.get("content"));
+                        boolean hasText = text != null && !text.trim().isEmpty();
+                        // 本机副本按「会话 + 正文」找回；正文为空时用空串查（纯图消息）
+                        List<String> local = host.cards.attachments().sentImages()
+                                .localImagesFor(sid, hasText ? text : "");
+                        if (!degraded.isEmpty() && degraded.size() != local.size()) {
+                            List<String> merged = new ArrayList<>(local);
+                            for (String p : degraded) if (!merged.contains(p)) merged.add(p);
+                            local = merged;
+                        }
+                        // 文字、内联图、本机副本三者都没有才是真的空消息
+                        if (!hasText && inline.isEmpty() && local.isEmpty()) continue;
+                        host.addUserMessage(hasText ? text : "", null, inline, local);
+                        continue;
+                    }
+                    if (!"assistant".equals(role)) continue;
+                    // 历史里的思考过程：默认收起，点标题展开（和实时卡同款）
+                    if (host.showReasoning && !reasoning.isEmpty()) {
+                        host.cards.thinking().renderHistory(reasoning);
+                    }
+                    if (text == null || text.trim().isEmpty()) continue;
+                    host.addAssistantMessage(text);
+                }
+                if (host.chatBox.getChildCount() > 0) host.emptyState.setVisibility(View.GONE);
+                // 还有更早的：顶部给一个入口，按页加大拉取条数后重绘
+                if (msgs.size() >= host.session.msgLimit) {
+                    TextView more = new TextView(host);
+                    more.setText("加载更早的消息");
+                    more.setTextColor(host.ACCENT);
+                    more.setTextSize(TdUi.FONT_XS);
+                    more.setGravity(Gravity.CENTER);
+                    more.setPadding(0, host.dp(8), 0, host.dp(16));
+                    more.setOnClickListener(v -> {
+                        host.session.msgLimit += 80;
+                        host.session.wantTop = true;
+                        if (host.session.row != null) host.openSession(host.session.row);
+                    });
+                    host.chatBox.addView(more, 0);
+                }
+                // 任务卡跟随会话：先清空再用 resume 带回来的 todo_state 重建
+                host.todoSuppressed = false;
+                host.cards.resetTodo();
+                if (todoState instanceof Map) {
+                    Map<?, ?> ts = (Map<?, ?>) todoState;
+                    host.cards.renderTodos(CardHost.mapsOf(ts.get("todos")), CardHost.intOf(ts.get("revision"), 0));
+                }
+                host.setStatus("已连接");
+                // 统计条：轮数按历史里的用户消息数，其余走 session.stats
+                host.userTurns = 0;
+                for (Map<String, Object> mm : msgs) {
+                    if ("user".equals(str(mm.get("role"), ""))) host.userTurns++;
+                }
+                host.lastStats = null;
+                host.applyStats(null);
+                host.refreshStats();
+                host.loadModelInfo();
+                // 切走再回来：resume 成功才覆盖运行态；失败时保留旧状态，避免把「停止」误画成「发送」
+                if (resumeOk) {
+                    host.session.running = runningNow;
+                    host.session.generation = genNow;
+                }
+                host.paintSendButton();
+                android.util.Log.i("HermesTheme", "render done: children=" + host.chatBox.getChildCount());
+                if (host.session.wantTop) {
+                    host.session.wantTop = false;
+                    host.chatScroll.post(() -> host.chatScroll.scrollTo(0, 0));
+                } else {
+                    host.scrollBottom();
+                }
+                host.renderDrawer();
+                for (Object o : pending) {
+                    if (o instanceof Map) {
+                        @SuppressWarnings("unchecked")
+                        Map<String, Object> ap = (Map<String, Object>) o;
+                        host.cards.approvals().addApprovalCard(ap.get("request_id"), ap);
+                    }
+                }
     }
 }
