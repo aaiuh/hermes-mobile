@@ -559,14 +559,21 @@ public class MainActivity extends Activity {
      * 这里按会话重新拉一次历史（比整份列表重拉轻，也只影响当前会话）。
      */
     private void restoreChatFromMemory() {
+        android.util.Log.i("HermesTheme", "restoreChat: sid=" + session.sid
+                + " sessions=" + (sessions == null ? -1 : sessions.size())
+                + " autoOpened=" + autoOpened);
         if (session.sid == null) return;
         for (Map<String, Object> row : sessions) {
-            if (session.sid.equals(ContentFormat.str(row.get("session_id"),
-                    ContentFormat.str(row.get("id"), "")))) {
+            String rid = ContentFormat.str(row.get("session_id"),
+                    ContentFormat.str(row.get("id"), ""));
+            if (session.sid.equals(rid)) {
+                android.util.Log.i("HermesTheme", "restoreChat: 找到 row，重新加载");
                 sessionOpen.open(row);
                 return;
             }
         }
+        android.util.Log.i("HermesTheme", "restoreChat: 列表里没找到当前会话，回退为直接加载历史");
+        reloadCurrentSession();
     }
 
     /** 本次是不是界面重建（主题/字号变化），而不是首次进入。 */

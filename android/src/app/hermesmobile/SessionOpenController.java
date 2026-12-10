@@ -66,7 +66,17 @@ final class SessionOpenController {
         host.setStatus("加载历史…");
         host.bg(() -> {
             try {
-                final SessionLoader.Loaded data = host.sessionLoader.load(sid, host.profile, host.session.msgLimit);
+                // 界面重建（切主题/字号）：历史已在内存里，直接用，不再请求网关。
+                // 这样重建是瞬时的，用户看不到聊天区空掉再填。
+                SessionLoader.Loaded cached = host.app.lastLoaded;
+                final SessionLoader.Loaded data;
+                if (host.isUiRebuild() && cached != null && sid.equals(host.app.lastLoadedSid)) {
+                    data = cached;
+                } else {
+                    data = host.sessionLoader.load(sid, host.profile, host.session.msgLimit);
+                    host.app.lastLoaded = data;
+                    host.app.lastLoadedSid = sid;
+                }
                 final List<Map<String, Object>> msgs = data.msgs;
                 final boolean resumeOk = data.resumeOk();
                 final Object todoState = data.todoState;

@@ -37,6 +37,15 @@ public final class HermesApp extends Application {
     final app.hermesmobile.SessionState session = new app.hermesmobile.SessionState();
     /** 这些数据是否已经从网关拉到过（重建时据此决定要不要重拉）。 */
     boolean dataLoaded;
+    /**
+     * 上次加载的完整历史（消息 + resume 结果 + 待处理卡）。
+     *
+     * 切主题只该换颜色，不该重新拉历史。把这份数据留着，
+     * 重建后直接重绘，用户就看不到「聊天区空掉再慢慢填」。
+     */
+    SessionLoader.Loaded lastLoaded;
+    /** lastLoaded 属于哪个会话。 */
+    String lastLoadedSid;
 
     public HermesClient client() {
         return client;
