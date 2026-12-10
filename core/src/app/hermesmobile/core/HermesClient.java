@@ -963,9 +963,15 @@ public final class HermesClient {
         Http.Resp r = http.postJson("/api/audio/transcribe", Json.str(body));
         log("transcribe -> " + r.code);
         if (!r.ok()) {
-            String why = r.body == null ? "" : r.body;
-            // 网关把「功能未开启」放在 detail 字符串里，这里取出来给用户看
-            throw new IOException("语音识别不可用：" + brief(why));
+            // 网关把原因放在 detail 里。它常常是一长串「可以装哪些 provider」的建议，
+            // 整条弹出来会占满半屏，所以只留第一句（真正的原因），细节看日志。
+            String why = brief(r.body);
+            int dot = why.indexOf("。");
+            int dot2 = why.indexOf(". ");
+            int cut = dot > 0 ? dot : dot2;
+            String head = cut > 20 ? why.substring(0, cut) : (why.length() > 120 ? why.substring(0, 120) + "…" : why);
+            log("transcribe 失败详情: " + why);
+            throw new IOException("语音识别不可用：" + head);
         }
         Map<String, Object> out = Json.obj(r.body);
         String text = strOf(out.get("text"));

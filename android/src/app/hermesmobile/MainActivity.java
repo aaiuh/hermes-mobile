@@ -676,13 +676,14 @@ public class MainActivity extends Activity {
         else super.onBackPressed();
     }
 
-    /** 只重建界面（主题/字号）：recreate 时 isFinishing() 为 false，Teardown 会保留连接。 */
+    /** 只重建界面（主题/字号）：配置变化时保留连接，见 Teardown。 */
     void recreateKeepingConnection() { recreate(); }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        Teardown.run(cards == null ? null : cards::stop, ui, net, client, isFinishing());
+        Teardown.run(cards == null ? null : cards::stop, ui, net, client,
+                isFinishing(), isChangingConfigurations());
     }
 
     // ================= 工具（转发到 ContentFormat，保持既有调用点不变） =================

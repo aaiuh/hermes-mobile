@@ -29,17 +29,23 @@ final class Teardown {
      * @param ui          Handler，用于清空排队任务；可为 null
      * @param net         网络线程池，用于 shutdown；可为 null
      * @param client      网关客户端；可为 null
-     * @param finishing   是否真正结束页面（决定断开还是仅摘回调）
+     * @param finishing   是否真正结束页面
+     * @param changingConfigurations 是否因配置变化（主题/字号/系统设置）重建
      */
     static void run(Runnable stopCards, Handler ui,
                     java.util.concurrent.ExecutorService net,
-                    HermesClient client, boolean finishing) {
+                    HermesClient client, boolean finishing, boolean changingConfigurations) {
         if (stopCards != null) stopCards.run();
         if (ui != null) ui.removeCallbacksAndMessages(null);
         if (net != null) net.shutdownNow();
         if (client == null) return;
         try {
-            if (finishing) {
+            // recreate() 时 isFinishing() 也是 true，但那是配置变化引起的重建，
+            // 连接必须保留——否则切主题就会重新握手，用户看到的就是「刷新重连」。
+            boolean keepConnection = changingConfigurations || !finishing;
+            android.util.Log.i("HermesTheme", "teardown finishing=" + finishing
+                    + " changingConfig=" + changingConfigurations + " keep=" + keepConnection);
+            if (!keepConnection) {
                 client.disconnect();
             } else {
                 // 界面没了但连接留着：摘掉回调，避免向已销毁的 Activity 派发
