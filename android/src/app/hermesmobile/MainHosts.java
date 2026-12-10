@@ -319,4 +319,23 @@ final class MainHosts {
             public float fontScale() { return m.msgFontScale; }
         };
     }
+
+    // ================= PushManager（推送通知） =================
+
+    PushManager pushManager() {
+        if (m.push == null) {
+            m.push = new PushManager(new PushManager.Host() {
+                public Context context() { return m; }
+
+                public HermesClient client() { return m.client; }
+
+                public void bg(Runnable task) { m.bg(task); }
+
+                public void ui(Runnable task) { m.ui.post(task); }
+
+                public boolean isForeground() { return m.isVisible(); }
+            });
+        }
+        return m.push;
+    }
 }

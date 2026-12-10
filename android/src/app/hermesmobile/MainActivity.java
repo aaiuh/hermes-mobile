@@ -108,9 +108,13 @@ public class MainActivity extends Activity {
     /** 聊天区视图骨架（滚动/空状态/底部停靠区，见 ChatArea）。 */
     private ChatArea chatArea;
     /** 各组件 Host 接口的实现（集中在 MainHosts，见那里的说明）。 */
-    private MainHosts hosts;
+    MainHosts hosts;
     /** 语音输入（录音 → 网关转写 → 填进输入框）。 */
     private VoiceInput voice;
+    /** 推送通知：配对 + 后台轮询 + 本地通知。 */
+    PushManager push;
+    /** 界面是否可见（用于决定要不要发通知）。 */
+    private boolean visible;
 
     private FrameLayout root;
     FrameLayout chatLayer;
@@ -492,6 +496,12 @@ public class MainActivity extends Activity {
         cards.approvals().pullPendingApprovals();
         syncTurnState();
         refreshStats();
+        visible = true;
+        if (push != null) {
+            push.stop();      // 前台不轮询：用户正看着，通知没意义
+            push.reconcile(); // 顺便与网关核对配对状态，防止本地残留
+        }
+        Notifier.cancelAll(this);
         // 没有推送通道：回到前台自动补拉（会话/未读/定时任务），断线则立刻重连
         long backgroundMs = pausedAt > 0 ? System.currentTimeMillis() - pausedAt : 0;
         pausedAt = 0;
@@ -503,6 +513,18 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         pausedAt = System.currentTimeMillis();
+        visible = false;
+        // 退到后台先核对配对状态（异步），再启动轮询；未配对时 start() 会自己跳过
+        if (ComposerControllerSafe()) hosts.pushManager().start();
+    }
+
+    /** 界面是否可见（推送据此决定发不发通知）。 */
+    boolean isVisible() {
+        return visible;
+    }
+
+    private boolean ComposerControllerSafe() {
+        return hosts != null && client != null;
     }
 
     /** 按 resume 的真实状态校正「停止 / 发送」按钮与世代（实现见 TurnSyncController）。 */

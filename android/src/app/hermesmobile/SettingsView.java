@@ -84,12 +84,17 @@ final class SettingsView {
         String fontLabel = host.msgFontScale < 0.95f ? "字号：小"
                 : host.msgFontScale > 1.05f ? "字号：大" : "字号：标准";
         String soundLabel = host.doneSound ? "完成提示音：开" : "完成提示音：关";
+        PushManager pm = host.hosts.pushManager();
+        String pushLabel = pm.isPaired()
+                ? (pm.isEnabled() ? "后台通知：开" : "后台通知：关")
+                : "后台通知：未配对";
         String[] items = {
                 host.showReasoning ? "思考过程：显示" : "思考过程：隐藏",
                 host.markdownOn ? "Markdown 渲染：开" : "Markdown 渲染：关",
                 themeLabel,
                 fontLabel,
                 soundLabel,
+                pushLabel,
                 "常用语",
                 "退出登录 / 换服务器"
         };
@@ -117,8 +122,10 @@ final class SettingsView {
                         .putBoolean("done_sound", host.doneSound).apply();
                 open();
             } else if (which == 5) {
-                openPhrases();
+                openPushSettings();
             } else if (which == 6) {
+                openPhrases();
+            } else if (which == 7) {
                 Dialogs.message(host, "退出登录", "将清掉本机保存的登录信息并回到登录页，可以重新填服务器地址。",
                         new String[]{"退出", "取消"}, new Runnable[]{
                                 () -> {
@@ -146,5 +153,76 @@ final class SettingsView {
         host.getSharedPreferences(LoginActivity.PREFS, Context.MODE_PRIVATE).edit()
                 .putBoolean("show_reasoning", host.showReasoning).apply();
         TdToast.show(host, host.showReasoning ? "已显示思考过程" : "已隐藏思考过程（下一条生效）");
+    }
+
+    /**
+     * 后台通知设置。
+     *
+     * 配对要连 Nous 官方门户做中继（推送消息会经过它），
+     * 所以这里把地址和影响都写在界面文案里，让用户明确知道自己在同意什么。
+     */
+    private void openPushSettings() {
+        PushManager pm = host.hosts.pushManager();
+        if (!pm.isPaired()) {
+            Dialogs.message(host, "开启后台通知",
+                    "开启后，回合完成和审批请求会在手机通知栏提醒。\n\n"
+                            + "实现方式：网关 1.0 的手机连接器插件会把事件交给 Nous 官方门户中继\n"
+                            + "（portal.nousresearch.com），消息内容会经过该服务。\n\n"
+                            + "注意：拉取通知所需的设备级鉴权协议尚未公开，实测被网关拒绝（401）。\n"
+                            + "配对能成功，但通知目前收不到；App 会自动停止重试，不影响其他功能。",
+                    new String[]{"同意并配对", "取消"}, new Runnable[]{
+                            () -> {
+                                host.bg(() -> {
+                                    String err = pm.pair(null);
+                                    host.ui.post(() -> {
+                                        if (err == null) {
+                                            TdToast.show(host, "已配对，退到后台就能收到提醒");
+                                        } else {
+                                            TdToast.longShow(host, "配对失败：" + err);
+                                        }
+                                        open();
+                                    });
+                                });
+                            },
+                            null
+                    });
+            return;
+        }
+        Dialogs.list(host, "后台通知", new String[]{
+                pm.isEnabled() ? "关闭通知" : "开启通知",
+                "查看配对状态",
+                "解除配对"
+        }, w -> {
+            if (w == 0) {
+                pm.setEnabled(!pm.isEnabled());
+                open();
+            } else if (w == 1) {
+                host.bg(() -> {
+                    String msg;
+                    try {
+                        java.util.Map<String, Object> st = host.client.connectorPairState();
+                        msg = "已配对\ninstall_id: "
+                                + host.textOf(st.get("install_id")) + "\nrelay: "
+                                + host.textOf(st.get("relay_url")) + "\n通知就绪: "
+                                + host.textOf(st.get("notifications_ready"));
+                    } catch (Exception e) {
+                        msg = "查询失败：" + e.getMessage();
+                    }
+                    final String m = msg;
+                    host.ui.post(() -> Dialogs.message(host, "配对状态", m,
+                            new String[]{"知道了"}, new Runnable[]{null}));
+                });
+            } else if (w == 2) {
+                Dialogs.message(host, "解除配对", "解除后不再接收后台通知，可以随时重新配对。",
+                        new String[]{"解除", "取消"}, new Runnable[]{
+                                () -> {
+                                    pm.unpair();
+                                    TdToast.show(host, "已解除配对");
+                                    open();
+                                },
+                                null
+                        });
+            }
+        });
     }
 }

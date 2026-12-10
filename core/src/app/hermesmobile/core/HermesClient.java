@@ -1005,6 +1005,93 @@ public final class HermesClient {
         return s.length() > 200 ? s.substring(0, 200) : s;
     }
 
+    // ---------------- 手机连接器（推送通知） ----------------
+    // 网关 1.0 的 hermes-mobile-app-connector 插件：设备配对 + 中继 + 待办队列。
+    // 未安装该插件时这些接口返回 404，调用方应视为「不支持」而不是错误。
+
+    private static final String CONNECTOR = "/api/plugins/hermes-mobile-app-connector";
+
+    /** 连接器是否可用（插件已安装且就绪）。 */
+    public boolean connectorReady() {
+        try {
+            Http.Resp r = http.get(CONNECTOR + "/setup");
+            if (!r.ok()) return false;
+            Map<String, Object> m = Json.obj(r.body);
+            return "ready".equals(String.valueOf(m.get("state")));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** 当前配对状态；未配对时 paired=false。 */
+    public Map<String, Object> connectorPairState() throws IOException {
+        Http.Resp r = http.get(CONNECTOR + "/pair");
+        if (!r.ok()) throw new IOException("连接器不可用: " + r.code);
+        return Json.obj(r.body);
+    }
+
+    /**
+     * 配对到中继（relay_url 由门户提供，默认 Nous 官方门户）。
+     * 返回 install_id / install_key 等凭证，后续注册设备要用。
+     */
+    public Map<String, Object> connectorPair(String relayUrl) throws IOException {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("relay_url", relayUrl);
+        Http.Resp r = http.postJson(CONNECTOR + "/pair", Json.str(body));
+        log("connector pair -> " + r.code);
+        if (!r.ok()) throw new IOException("配对失败: " + r.code + " " + brief(r.body));
+        return Json.obj(r.body);
+    }
+
+    /** 解除配对。 */
+    public void connectorUnpair() throws IOException {
+        Http.Resp r = http.delete(CONNECTOR + "/pair");
+        if (!r.ok()) throw new IOException("解除配对失败: " + r.code);
+    }
+
+    /**
+     * 注册设备（PUT /devices/{id}）。
+     *
+     * @param token 配对返回的 install_key；网关要求至少 32 字符
+     */
+    public void connectorRegisterDevice(String deviceId, String name, String token,
+                                        List<String> grants, Map<String, Object> scope)
+            throws IOException {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("name", name);
+        body.put("token", token);
+        body.put("grants", grants == null ? new ArrayList<>() : grants);
+        body.put("scope", scope == null ? new LinkedHashMap<String, Object>() : scope);
+        Http.Resp r = http.request("PUT", CONNECTOR + "/devices/" + encode(deviceId),
+                Json.str(body), "application/json");
+        log("connector register -> " + r.code);
+        if (!r.ok()) throw new IOException("设备注册失败: " + r.code + " " + brief(r.body));
+    }
+
+    /** 拉取待处理的通知（POST，可能带长轮询语义）。 */
+    public Map<String, Object> connectorPending(String deviceId) throws IOException {
+        Http.Resp r = http.postJson(CONNECTOR + "/devices/" + encode(deviceId) + "/pending", "{}");
+        if (!r.ok()) throw new IOException("拉取通知失败: " + r.code);
+        return Json.obj(r.body);
+    }
+
+    /** 回报一条通知已处理（避免重复提醒）。 */
+    public void connectorComplete(String deviceId, String requestId, String status) throws IOException {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", status == null ? "ok" : status);
+        Http.Resp r = http.postJson(
+                CONNECTOR + "/devices/" + encode(deviceId) + "/results/" + encode(requestId),
+                Json.str(body));
+        if (!r.ok()) log("connector complete -> " + r.code);
+    }
+
+    /** 取一条请求的详情（request_id）。 */
+    public Map<String, Object> connectorRequest(String requestId) throws IOException {
+        Http.Resp r = http.get(CONNECTOR + "/requests/" + encode(requestId));
+        if (!r.ok()) throw new IOException("查询请求失败: " + r.code);
+        return Json.obj(r.body);
+    }
+
     /** 附件：图片走 image.attach_bytes（挂在会话上，随后 prompt.submit 一起发）。 */
     public Map<String, Object> attachImage(String sessionId, byte[] bytes, String filename, String ext) throws Exception {
         Map<String, Object> params = new LinkedHashMap<>();
