@@ -110,7 +110,8 @@ final class WsConnection {
             host.client.setEvents(events());
             host.ui.post(() -> {
                 host.refreshStatus();
-                host.refreshChatList();
+                // 重建时不要重拉列表：会话数据还在内存里，重拉只会让侧栏闪一下
+                if (!host.isUiRebuild()) host.refreshChatList();
                 host.cards.approvals().pullPendingApprovals();
                 host.syncTurnState();
             });

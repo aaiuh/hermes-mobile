@@ -75,13 +75,13 @@ public class MainActivity extends Activity {
     HermesClient client;
     String profile = "default";
     /** profile → 最近一条会话的「标题 · 时间」，用于机器人行的进度显示。 */
-    final List<Map<String, Object>> sessions = new ArrayList<>();
+    List<Map<String, Object>> sessions = new ArrayList<>();
     CardHost cards;
     private WsEventRouter events;
     TurnController turns;
     SessionRepository sessionRepo;
     SessionLoader sessionLoader;
-    final SessionState session = new SessionState();
+    SessionState session = new SessionState();
     MessageRenderer messages;
     private ComposerController composerController;
     private SessionOpenController sessionOpen;
@@ -95,11 +95,13 @@ public class MainActivity extends Activity {
     boolean sidebarRefreshQueued;
     /** 侧栏"定时任务"段：job 级列表（不是执行历史）。执行历史太多会把侧栏刷爆。 */
     /** 侧栏三段（定时任务 / 已归档 / 消息平台）+ 搜索命中 + bot 列表。 */
-    final List<Map<String, Object>> cronJobs = new ArrayList<>();
-    final List<Map<String, Object>> archivedSessions = new ArrayList<>();
+    /** Application 级存储：跨 recreate 保留网关数据，避免切主题时列表清空重拉。 */
+    HermesApp app;
+    List<Map<String, Object>> cronJobs = new ArrayList<>();
+    List<Map<String, Object>> archivedSessions = new ArrayList<>();
     final List<Map<String, Object>> searchHits = new ArrayList<>();
-    final List<Map<String, Object>> msgSessions = new ArrayList<>();
-    final List<Map<String, Object>> profiles = new ArrayList<>();
+    List<Map<String, Object>> msgSessions = new ArrayList<>();
+    List<Map<String, Object>> profiles = new ArrayList<>();
     /** 已归档分区是否展开（默认收起）。 */
     boolean showArchived = false;
 
@@ -115,6 +117,14 @@ public class MainActivity extends Activity {
     PushManager push;
     /** 界面是否可见（用于决定要不要发通知）。 */
     private boolean visible;
+    /**
+     * 本次 onCreate 是不是「界面重建」而不是首次进入。
+     *
+     * 切深/浅色、改字号都会 recreate()：连接与登录态都还在，数据也都在内存里，
+     * 这时只需要把界面重新画出来，不能重新拉会话列表/bot 列表/模型信息，
+     * 否则用户会看到列表被清空再刷新——那正是「切主题就刷新会话」的来源。
+     */
+    private boolean uiRebuild;
 
     private FrameLayout root;
     FrameLayout chatLayer;
@@ -164,7 +174,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        client = ((HermesApp) getApplication()).client();
+        app = (HermesApp) getApplication();
+        // 直接引用 Application 里的列表：recreate 后数据还在，侧栏不用重拉
+        session = app.session;
+        sessions = app.sessions;
+        cronJobs = app.cronJobs;
+        archivedSessions = app.archivedSessions;
+        msgSessions = app.msgSessions;
+        profiles = app.profiles;
+        client = app.client();
         sessionRepo = new SessionRepository(client);
         sessionLoader = new SessionLoader(client);
         themeController = new ThemeController(this);
@@ -174,6 +192,8 @@ public class MainActivity extends Activity {
             finish();
             return;
         }
+        // 配置变化触发的重建：连接还活着且有数据，说明不是首次进入
+        uiRebuild = client != null && client.isConnected() && app.dataLoaded;
         Prefs prefs = new Prefs(this);
         showReasoning = prefs.showReasoning();
         markdownOn = prefs.markdown();
@@ -196,10 +216,19 @@ public class MainActivity extends Activity {
         if (client != null && client.isConnected()) connState = CONN_READY;
         ShareIntake.accept(this, hosts.shareHost(), getIntent());
         connectWs();
-        loadProfiles();
-        loadModelInfo();
-        // WS 一直连不上时别让界面停着不动：等够 STARTUP_WAIT_MS 就按现有列表退化
-        ui.postDelayed(this::autoOpenLast, STARTUP_WAIT_MS);
+        if (!uiRebuild) {
+            // 首次进入才拉数据；重建时这些都在内存里，重拉会让列表闪一下
+            loadProfiles();
+            loadModelInfo();
+            // WS 一直连不上时别让界面停着不动：等够 STARTUP_WAIT_MS 就按现有列表退化
+            ui.postDelayed(this::autoOpenLast, STARTUP_WAIT_MS);
+        } else {
+            // 重建：内存里已有会话列表，直接画侧栏（不重拉）
+            renderDrawer();
+            refreshStatus();
+            // 当前会话的聊天记录也要按内存数据重画
+            ui.post(this::restoreChatFromMemory);
+        }
     }
 
     // ================= 界面 =================
@@ -521,6 +550,28 @@ public class MainActivity extends Activity {
     /** 界面是否可见（推送据此决定发不发通知）。 */
     boolean isVisible() {
         return visible;
+    }
+
+    /**
+     * 重建后把当前会话的消息重新铺一遍。
+     *
+     * 消息视图本身属于旧 Activity，会被销毁；但 session.sid 还在，
+     * 这里按会话重新拉一次历史（比整份列表重拉轻，也只影响当前会话）。
+     */
+    private void restoreChatFromMemory() {
+        if (session.sid == null) return;
+        for (Map<String, Object> row : sessions) {
+            if (session.sid.equals(ContentFormat.str(row.get("session_id"),
+                    ContentFormat.str(row.get("id"), "")))) {
+                sessionOpen.open(row);
+                return;
+            }
+        }
+    }
+
+    /** 本次是不是界面重建（主题/字号变化），而不是首次进入。 */
+    boolean isUiRebuild() {
+        return uiRebuild;
     }
 
     private boolean ComposerControllerSafe() {

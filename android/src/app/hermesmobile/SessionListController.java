@@ -42,6 +42,7 @@ final class SessionListController {
     }
 
     void apply(SessionRepository.Data d) {
+        host.app.dataLoaded = true;   // 标记已拉到数据，recreate 时据此跳过重拉
         host.sessions.clear();
         host.sessions.addAll(d.recents);
         applyPinOverrides();
