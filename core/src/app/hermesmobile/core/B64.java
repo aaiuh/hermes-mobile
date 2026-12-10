@@ -33,4 +33,15 @@ public final class B64 {
         }
         return sb.toString();
     }
+
+    /** 解码 base64（容忍换行与空白，标准 Alphabet）。 */
+    public static byte[] decode(String s) {
+        if (s == null) return new byte[0];
+        StringBuilder clean = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch != '\n' && ch != '\r' && ch != ' ' && ch != '\t') clean.append(ch);
+        }
+        return java.util.Base64.getDecoder().decode(clean.toString());
+    }
 }

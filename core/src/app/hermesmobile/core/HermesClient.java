@@ -949,6 +949,62 @@ public final class HermesClient {
         return "application/octet-stream";
     }
 
+    /**
+     * 语音转文字（/api/audio/transcribe）。
+     *
+     * 注意：需要网关 config.yaml 里 `stt.enabled: true`，否则返回 400 并说明原因。
+     * 客户端把这段原因原样抛给界面，让用户知道该去改哪儿，而不是笼统的"识别失败"。
+     */
+    public String transcribe(byte[] audio, String mime) throws IOException {
+        String m = (mime == null || mime.isEmpty()) ? "audio/wav" : mime;
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("data_url", "data:" + m + ";base64," + B64.encode(audio));
+        body.put("mime_type", m);
+        Http.Resp r = http.postJson("/api/audio/transcribe", Json.str(body));
+        log("transcribe -> " + r.code);
+        if (!r.ok()) {
+            String why = r.body == null ? "" : r.body;
+            // 网关把「功能未开启」放在 detail 字符串里，这里取出来给用户看
+            throw new IOException("语音识别不可用：" + brief(why));
+        }
+        Map<String, Object> out = Json.obj(r.body);
+        String text = strOf(out.get("text"));
+        if (text.isEmpty()) text = strOf(out.get("transcript"));
+        return text;
+    }
+
+    /**
+     * 语音合成（/api/audio/speak）：返回可直接播放的音频 URL 与 MIME。
+     * 网关返回 data_url（base64 内联），解码后交给播放器。
+     */
+    public byte[] speak(String text) throws IOException {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("text", text);
+        Http.Resp r = http.postJson("/api/audio/speak", Json.str(body));
+        log("speak -> " + r.code);
+        if (!r.ok()) throw new IOException("语音合成失败: " + r.code + " " + brief(r.body));
+        Map<String, Object> out = Json.obj(r.body);
+        String dataUrl = strOf(out.get("data_url"));
+        int comma = dataUrl.indexOf(',');
+        if (comma < 0) throw new IOException("语音合成没有返回音频数据");
+        return B64.decode(dataUrl.substring(comma + 1));
+    }
+
+    private static String strOf(Object o) {
+        return o == null ? "" : String.valueOf(o);
+    }
+
+    private static String brief(String s) {
+        if (s == null) return "";
+        try {
+            Map<String, Object> m = Json.obj(s);
+            Object d = m.get("detail");
+            if (d != null) return String.valueOf(d);
+        } catch (Exception ignored) {
+        }
+        return s.length() > 200 ? s.substring(0, 200) : s;
+    }
+
     /** 附件：图片走 image.attach_bytes（挂在会话上，随后 prompt.submit 一起发）。 */
     public Map<String, Object> attachImage(String sessionId, byte[] bytes, String filename, String ext) throws Exception {
         Map<String, Object> params = new LinkedHashMap<>();

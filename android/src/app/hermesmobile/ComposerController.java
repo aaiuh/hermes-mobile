@@ -81,6 +81,21 @@ final class ComposerController {
         host.input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
                 | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        // 按住输入框说话、松开识别。
+        // 用 OnLongClickListener 而不是自己算 touch 时间：它天然区分「点一下打字」和「按住说话」，
+        // 后者返回 true 时系统不会再触发点击，也就不会弹键盘。
+        host.input.setOnLongClickListener(v -> {
+            host.beginVoiceHold();
+            return true;
+        });
+        host.input.setOnTouchListener((v, e) -> {
+            if (e.getAction() == android.view.MotionEvent.ACTION_UP
+                    || e.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
+                host.endVoiceHold();
+            }
+            return false;   // 不拦截，正常点击/光标定位照旧
+        });
+
         host.input.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_SEND
                     || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
@@ -257,6 +272,7 @@ final class ComposerController {
             }
         });
     }
+
 
 
 }

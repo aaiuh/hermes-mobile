@@ -109,6 +109,8 @@ public class MainActivity extends Activity {
     private ChatArea chatArea;
     /** 各组件 Host 接口的实现（集中在 MainHosts，见那里的说明）。 */
     private MainHosts hosts;
+    /** 语音输入（录音 → 网关转写 → 填进输入框）。 */
+    private VoiceInput voice;
 
     private FrameLayout root;
     FrameLayout chatLayer;
@@ -507,6 +509,43 @@ public class MainActivity extends Activity {
     void syncTurnState() {
         if (turnSync == null) turnSync = new TurnSyncController(hosts.turnSyncHost());
         turnSync.sync();
+    }
+
+    /** 录音状态变化：顶栏状态字 + 输入框边框变色，让人知道正在录。 */
+    void setRecordingUi(boolean recording) {
+        setStatus(recording ? "录音中…" : "已连接");
+        if (input == null) return;
+        if (recording) {
+            GradientDrawable d = new GradientDrawable();
+            d.setColor(TdUi.BG_ELEVATED);
+            d.setCornerRadius(dp(TdUi.RADIUS_LG));
+            d.setStroke(dp(2), TdUi.ERROR);
+            input.setBackground(d);
+        } else {
+            input.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        }
+    }
+
+    /** 按住输入框开始录音。 */
+    void beginVoiceHold() {
+        if (voice == null) voice = new VoiceInput(hosts.voiceHost());
+        voice.start();
+    }
+
+    /**
+     * 松开手指结束录音。
+     *
+     * 时序上可能先收到 ACTION_UP 再收到长按回调（手指抬起瞬间才触发长按判定），
+     * 所以这里用 voiceHeld 标记；start() 里如果发现手指已经抬起会立刻结束，见 VoiceInput。
+     */
+    void endVoiceHold() {
+        if (voice != null) voice.release();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] grants) {
+        super.onRequestPermissionsResult(req, perms, grants);
+        if (voice != null) voice.onPermissionResult(req, grants);
     }
 
     // ================= 消息渲染（Mini 版式）=================

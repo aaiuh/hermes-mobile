@@ -48,6 +48,7 @@ public final class TdIcon {
     public static final String SQUARE = "square";           // 多选框未选
     public static final String SQUARE_CHECK = "square_check"; // 多选框已选
     public static final String QUESTION = "question";        // 提问卡标题
+    public static final String MIC = "mic";              // 语音输入
     public static final String CIRCLE = "circle";
     public static final String CIRCLE_HALF = "circle_half";
 
@@ -331,6 +332,22 @@ public final class TdIcon {
                         c.drawLine(bx + bw / 2f, cy + s * 0.27f,
                                 bx + bw / 2f, cy + s * 0.27f - hs2[i], paint);
                     }
+                    break;
+                }
+                case MIC: {
+                    // 麦克风：胶囊头 + 支架弧 + 立杆
+                    float hw = s * 0.16f;          // 胶囊半宽
+                    float top = cy - s * 0.34f;
+                    float bottom = cy + s * 0.06f;
+                    RectF cap = new RectF(cx - hw, top, cx + hw, bottom);
+                    float rad = hw;
+                    c.drawRoundRect(cap, rad, rad, paint);
+                    // 支架：半圆弧
+                    RectF arc = new RectF(cx - s * 0.30f, cy - s * 0.16f,
+                            cx + s * 0.30f, cy + s * 0.30f);
+                    c.drawArc(arc, 0, 180, false, paint);
+                    // 立杆
+                    c.drawLine(cx, cy + s * 0.30f, cx, cy + s * 0.44f, paint);
                     break;
                 }
                 case CIRCLE: {
