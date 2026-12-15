@@ -69,6 +69,8 @@ final class SessionActions {
         final String title = str(row.get("title"), "");
         final boolean pinned = boolOf(row.get("pinned"));
         final boolean archived = boolOf(row.get("archived"));
+        // 跨 bot 的置顶行带 profile；不能拿当前 bot 去删/改它，否则服务端找不到。
+        final String targetProfile = str(row.get("profile"), host.profile);
         Dialogs.list(host, title.isEmpty() ? "会话操作" : title, new String[]{
                 "重命名",
                 pinned ? "取消置顶" : "置顶",
@@ -83,10 +85,11 @@ final class SessionActions {
                         try {
                             Map<String, Object> f = new LinkedHashMap<>();
                             f.put("title", v);
-                            host.client.patchSession(id, f, host.profile);
+                            host.client.patchSession(id, f, targetProfile);
                             host.ui.post(() -> {
+                                row.put("title", v);
                                 host.loadSessions();
-                                if (id.equals(host.session.sid)) host.profileView.setText(v);
+                                if (id.equals(host.session.sid)) host.paintProfileChip();
                             });
                         } catch (Exception e) {
                             host.fail("重命名失败", e);
@@ -98,10 +101,11 @@ final class SessionActions {
                     try {
                         Map<String, Object> f = new LinkedHashMap<>();
                         f.put("pinned", !pinned);
-                        host.client.patchSession(id, f, host.profile);
+                        host.client.patchSession(id, f, targetProfile);
                         host.ui.post(() -> {
                             // 立刻反映到界面上（hidden 会话在切片里查不到置顶状态，等刷新会看不到变化）
                             row.put("pinned", !pinned);
+                            if (pinned) host.pinnedGlobal.remove(row);   // 取消置顶：跨 bot 置顶段立即拿掉
                             host.pinOverrides.put(id, !pinned);
                             host.pinOverrideUntil.put(id, System.currentTimeMillis() + 60000L);
                             host.renderDrawer();
@@ -117,9 +121,12 @@ final class SessionActions {
                         Map<String, Object> f = new LinkedHashMap<>();
                         f.put("archived", !archived);
                         if (!archived) f.put("pinned", false);   // 置顶的会话归档后仍会留在列表，顺手取消置顶
-                        host.client.patchSession(id, f, host.profile);
+                        host.client.patchSession(id, f, targetProfile);
                         host.ui.post(() -> {
-                            if (!archived) host.sessions.remove(row);   // 归档：列表里立刻拿掉，别等服务端刷新
+                            if (!archived) {
+                                host.sessions.remove(row);   // 归档：列表里立刻拿掉，别等服务端刷新
+                                host.pinnedGlobal.remove(row);
+                            }
                             host.renderDrawer();
                             host.ui.postDelayed(host::loadSessions, 500);
                             TdToast.show(host, archived ? "已取消归档" : "已归档");
@@ -133,16 +140,18 @@ final class SessionActions {
                         new String[]{"删除", "取消"}, new Runnable[]{
                                 () -> host.bg(() -> {
                                     try {
-                                        host.client.deleteSession(id, host.profile);
+                                        host.client.deleteSession(id, targetProfile);
                                         host.ui.post(() -> {
                                             if (id.equals(host.session.sid)) {
                                                 host.session.sid = null;
+                                                host.session.row = null;
                                                 host.chatBox.removeAllViews();
-                                                host.profileView.setText("Hermes");
+                                                host.paintProfileChip();
                                                 host.cards.outbox().clear();
                                                 host.cards.outbox().render();
                                             }
                                             host.sessions.remove(row);
+                                            host.pinnedGlobal.remove(row);   // 跨 bot 置顶段也立刻拿掉
                                             host.renderDrawer();
                                             host.loadSessions();
                                             TdToast.show(host, "已删除");

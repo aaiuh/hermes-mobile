@@ -113,7 +113,11 @@ final class EffortPanel {
         // 显示中文，下发时仍是内核认的英文值
         final String[] labels = {"默认", "极简", "低", "中", "高", "很高", "最高", "极限"};
         final String[] values = {"", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"};
-        Dialogs.list(host, "推理强度", labels, which -> {
+        int curEffort = 0;
+        for (int i = 0; i < values.length; i++) {
+            if (values[i].equals(host.reasoningEffort == null ? "" : host.reasoningEffort)) curEffort = i;
+        }
+        Dialogs.list(host, "推理强度", labels, curEffort, which -> {
             host.reasoningEffort = values[which];
             host.getSharedPreferences(LoginActivity.PREFS, Context.MODE_PRIVATE).edit()
                     .putString("reasoning_effort", host.reasoningEffort).apply();

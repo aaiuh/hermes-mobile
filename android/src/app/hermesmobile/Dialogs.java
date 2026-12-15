@@ -18,6 +18,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.EditText;
@@ -62,7 +63,7 @@ final class Dialogs {
         // TDesign 底部弹层：顶部两角 16，底部贴屏幕不留角
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(CARD);
-        float r = dp(a, TdUi.RADIUS_XL);
+        float r = dp(a, 20);
         bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         bg.setStroke(dp(a, 1), BORDER);
         return bg;
@@ -113,7 +114,7 @@ final class Dialogs {
     }
 
     /** 底部弹层顶部的拖拽把手（36x4）。 */
-    private static View handle(Activity a) {
+    static View handle(Activity a) {
         View h = new View(a);
         GradientDrawable d = new GradientDrawable();
         d.setColor(TdUi.TEXT_DISABLED);
@@ -133,7 +134,7 @@ final class Dialogs {
         w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         WindowManager.LayoutParams lp = w.getAttributes();
-        lp.dimAmount = 0.6f;
+        lp.dimAmount = 0.5f;
         // 底部弹层：满宽贴底（widthRatio 仅用于顶部留白感知，不再缩窄）
         lp.width = WindowManager.LayoutParams.MATCH_PARENT;
         lp.gravity = Gravity.BOTTOM;
@@ -143,8 +144,14 @@ final class Dialogs {
         }
     }
 
-    /** 列表选择弹窗。 */
+    /** 列表选择弹窗（默认不带选中标记）。 */
     static Dialog list(final Activity a, String title, String[] items, final OnPick onPick) {
+        return list(a, title, items, -1, onPick);
+    }
+
+    /** 列表选择弹窗：成组卡片、每行图标/箭头，当前项用强调色打勾。 */
+    static Dialog list(final Activity a, String title, String[] items, int selected,
+                       final OnPick onPick) {
         final Dialog d = new Dialog(a);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
@@ -152,47 +159,76 @@ final class Dialogs {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackground(card(a));
         box.addView(handle(a));
-        box.setPadding(dp(a, 4), dp(a, 16), dp(a, 4), dp(a, 8));
+        box.setPadding(dp(a, 20), dp(a, 12), dp(a, 20), dp(a, 12));
 
         TextView t = new TextView(a);
         t.setText(title);
         t.setTextColor(TEXT);
-        t.setTextSize(TdUi.FONT_M);
-        t.setTypeface(Typeface.DEFAULT, Typeface.NORMAL);
-        t.setPadding(dp(a, 16), 0, dp(a, 16), dp(a, 8));
+        t.setTextSize(TdUi.FONT_L);
+        t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        t.setPadding(dp(a, 4), dp(a, 6), dp(a, 4), dp(a, 12));
         box.addView(t);
 
-        // 选项放滚动区：模型列表动辄几十条，直接铺开会顶出屏幕且没法滑
-        final LinearLayout itemsBox = new LinearLayout(a);
-        itemsBox.setOrientation(LinearLayout.VERTICAL);
+        final LinearLayout group = new LinearLayout(a);
+        group.setOrientation(LinearLayout.VERTICAL);
+        group.setBackground(TdUi.boxStroke(INPUT, 16, BORDER, a));
+        group.setPadding(0, dp(a, 4), 0, dp(a, 4));
         for (int i = 0; i < items.length; i++) {
             final int idx = i;
-            TextView row = new TextView(a);
-            row.setText(items[i]);
-            row.setTextColor(TEXT);
-            row.setTextSize(TdUi.FONT_S);
-            row.setMinimumHeight(dp(a, TdUi.CELL_HEIGHT));
-            row.setPadding(dp(a, TdUi.SP_L), dp(a, TdUi.SP_M), dp(a, TdUi.SP_L), dp(a, TdUi.SP_M));
-            row.setBackground(TdUi.pressed(a, Color.TRANSPARENT, TdUi.RADIUS_MD));   // 点击有反馈
+            final boolean sel = i == selected;
+            LinearLayout row = new LinearLayout(a);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(dp(a, 50));
+            row.setPadding(dp(a, 14), dp(a, 10), dp(a, 12), dp(a, 10));
+            row.setBackground(TdUi.pressed(a, Color.TRANSPARENT, 12));
+
+            TextView label = new TextView(a);
+            label.setText(items[i]);
+            label.setTextColor(sel ? ACCENT : TEXT);
+            label.setTextSize(TdUi.FONT_S);
+            label.setSingleLine(true);
+            label.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            row.addView(label, llp);
+
+            View mark = TdIcon.view(a, sel ? TdIcon.CHECK : TdIcon.CHEVRON_RIGHT, 16,
+                    sel ? ACCENT : MUTED);
+            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(dp(a, 16), dp(a, 16));
+            mlp.leftMargin = dp(a, 8);
+            row.addView(mark, mlp);
+
             row.setOnClickListener(v -> {
                 d.dismiss();
                 onPick.picked(idx);
             });
-            itemsBox.addView(row);
+            group.addView(row);
+            if (i < items.length - 1) {
+                View line = new View(a);
+                line.setBackgroundColor(BORDER);
+                LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 1));
+                divLp.leftMargin = dp(a, 14);
+                divLp.rightMargin = dp(a, 14);
+                group.addView(line, divLp);
+            }
         }
 
-        final android.widget.ScrollView sv = new android.widget.ScrollView(a);
+        final ScrollView sv = new ScrollView(a);
         sv.setFillViewport(false);
         sv.setVerticalScrollBarEnabled(true);
-        sv.addView(itemsBox, new LinearLayout.LayoutParams(
+        sv.addView(group, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        box.addView(sv, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        glp.topMargin = dp(a, 2);
+        box.addView(sv, glp);
 
         TextView cancel = TdUi.button(a, "取消", "text", TdUi.BTN_MEDIUM, d::dismiss);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.topMargin = dp(a, 4);
+        clp.topMargin = dp(a, 8);
         cancel.setOnClickListener(v -> d.dismiss());
         box.addView(cancel, clp);
 
@@ -200,11 +236,8 @@ final class Dialogs {
         window(d, a, 0.86f, false);
         d.setCanceledOnTouchOutside(true);
         d.show();
-        attachDragToDismiss(d, a, box);   // 与 message/input 一致：可下拉关闭
-        slideIn(a, box);                  // 统一的入场动画
-        // 内容超过这个高度就锁高，交给滚动。
-        // 原来是屏幕高的 50%，设置面板有 7 项时最后一项正好被截掉、且没有任何滚动提示，
-        // 用户以为「退出登录 / 换服务器」消失了。抬到 62% 让它一屏放下常规项。
+        attachDragToDismiss(d, a, box);
+        slideIn(a, box);
         final int maxH = (int) (a.getResources().getDisplayMetrics().heightPixels * 0.62f);
         sv.post(() -> {
             if (sv.getHeight() > maxH) {
@@ -226,13 +259,14 @@ final class Dialogs {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackground(card(a));
         box.addView(handle(a));
-        box.setPadding(dp(a, 16), dp(a, 16), dp(a, 16), dp(a, 10));
+        box.setPadding(dp(a, 20), dp(a, 12), dp(a, 20), dp(a, 12));
 
         TextView t = new TextView(a);
         t.setText(title);
         t.setTextColor(TEXT);
-        t.setTextSize(TdUi.FONT_M);
-        t.setTypeface(Typeface.DEFAULT, Typeface.NORMAL);
+        t.setTextSize(TdUi.FONT_L);
+        t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        t.setPadding(dp(a, 4), dp(a, 6), dp(a, 4), dp(a, 12));
         box.addView(t);
 
         ScrollView sc = new ScrollView(a);
@@ -242,7 +276,9 @@ final class Dialogs {
         b.setTextSize(TdUi.FONT_XS);
         b.setTypeface(Typeface.MONOSPACE);
         b.setTextIsSelectable(true);
-        b.setPadding(0, dp(a, 10), 0, dp(a, 10));
+        b.setPadding(dp(a, 14), dp(a, 12), dp(a, 14), dp(a, 12));
+        b.setBackground(TdUi.boxStroke(INPUT, 14, BORDER, a));
+        sc.setPadding(0, 0, 0, dp(a, 12));
         sc.addView(b);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
@@ -286,13 +322,14 @@ final class Dialogs {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackground(card(a));
         box.addView(handle(a));
-        box.setPadding(dp(a, 16), dp(a, 16), dp(a, 16), dp(a, 10));
+        box.setPadding(dp(a, 20), dp(a, 12), dp(a, 20), dp(a, 12));
 
         TextView t = new TextView(a);
         t.setText(title);
         t.setTextColor(TEXT);
-        t.setTextSize(TdUi.FONT_M);
-        t.setTypeface(Typeface.DEFAULT, Typeface.NORMAL);
+        t.setTextSize(TdUi.FONT_L);
+        t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        t.setPadding(dp(a, 4), dp(a, 6), dp(a, 4), dp(a, 12));
         box.addView(t);
 
         final EditText in = new EditText(a);
@@ -301,15 +338,12 @@ final class Dialogs {
         in.setHintTextColor(HINT);
         in.setTextSize(TdUi.FONT_S);
         in.setMaxLines(6);
-        in.setPadding(dp(a, TdUi.SP_M), dp(a, TdUi.SP_M), dp(a, TdUi.SP_M), dp(a, TdUi.SP_M));
-        in.setMinHeight(dp(a, 48));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(INPUT);
-        bg.setCornerRadius(dp(a, TdUi.RADIUS_MD));
-        in.setBackground(bg);
+        in.setPadding(dp(a, 14), dp(a, 12), dp(a, 14), dp(a, 12));
+        in.setMinHeight(dp(a, 50));
+        in.setBackground(TdUi.boxStroke(INPUT, 14, BORDER, a));
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ilp.topMargin = dp(a, 10);
+        ilp.topMargin = dp(a, 2);
         box.addView(in, ilp);
 
         LinearLayout btns = new LinearLayout(a);
@@ -341,6 +375,59 @@ final class Dialogs {
         d.show();
         attachDragToDismiss(d, a, box);
         slideIn(a, box);
+        return d;
+    }
+
+    /** 右侧抽屉：全屏透明 Dialog 自己做遮罩，和左栏用同一套开合动效。 */
+    static Dialog sheet(final Activity a, View content) {
+        final Dialog d = new Dialog(a);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        final int slide = (int) (a.getResources().getDisplayMetrics().widthPixels * 0.84f);
+
+        FrameLayout root = new FrameLayout(a);
+        root.setBackgroundColor(Color.TRANSPARENT);
+        View scrim = new View(a);
+        scrim.setBackgroundColor(TdUi.alpha(0x000000, 0.55f));
+        scrim.setAlpha(0f);
+        root.addView(scrim, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout panel = new LinearLayout(a);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(CARD);
+        float r = dp(a, TdUi.RADIUS_XL);
+        bg.setCornerRadii(new float[]{r, r, 0, 0, 0, 0, r, r});
+        bg.setStroke(dp(a, 1), BORDER);
+        panel.setBackground(bg);
+        panel.setPadding(0, 0, 0, dp(a, 8));
+        panel.addView(content, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
+                slide, ViewGroup.LayoutParams.MATCH_PARENT);
+        plp.gravity = Gravity.END;
+        root.addView(panel, plp);
+        d.setContentView(root);
+
+        Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            w.setWindowAnimations(0);
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.width = WindowManager.LayoutParams.MATCH_PARENT;
+            lp.height = WindowManager.LayoutParams.MATCH_PARENT;
+            lp.gravity = Gravity.TOP | Gravity.START;
+            lp.dimAmount = 0f;
+            w.setAttributes(lp);
+        }
+        d.setCanceledOnTouchOutside(false);
+        scrim.setOnClickListener(v -> d.dismiss());
+        panel.setTranslationX(slide);
+        d.show();
+        scrim.animate().alpha(1f).setDuration(200).start();
+        panel.animate().translationX(0f).setDuration(240)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
         return d;
     }
 }

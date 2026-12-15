@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
     int USER_BG = TdUi.BRAND;
     int CODE_BG = TdUi.BG_CODE;
 
-    boolean lightTheme = false;
+    boolean lightTheme = true;
     float msgFontScale = 1f;
 
     /** 读取主题 / 字号设置并覆盖颜色（必须在 buildUi 之前调用）。 */
@@ -115,8 +115,6 @@ public class MainActivity extends Activity {
     private ChatArea chatArea;
     /** 各组件 Host 接口的实现（集中在 MainHosts，见那里的说明）。 */
     MainHosts hosts;
-    /** 语音输入（录音 → 网关转写 → 填进输入框）。 */
-    private VoiceInput voice;
     /** 推送通知：配对 + 后台轮询 + 本地通知。 */
     PushManager push;
     /** 界面是否可见（用于决定要不要发通知）。 */
@@ -138,6 +136,7 @@ public class MainActivity extends Activity {
     boolean todoSuppressed;
     View emptyState;
     TextView nameView;
+    TextView sessionNameView;
     TextView statusView;
     EditText input;
     DrawerPanel drawerPanel;
@@ -153,7 +152,7 @@ public class MainActivity extends Activity {
     boolean markdownOn = true;
     /** 回合结束时播提示音（WebApp 也有），设置里可关。 */
     boolean doneSound = true;
-    TextView profileView;    // 顶栏左侧：当前会话标题
+    TextView profileView;    // 顶栏中间：当前会话名（与 nameView 同一实例）
     View statusDot;          // 顶栏状态圆点（绿=已连接）
 
     // ---- 发送队列：回合进行中再发就排队，回合结束后自动发下一条 ----
@@ -368,6 +367,8 @@ public class MainActivity extends Activity {
     void setStatus(String text) {
         lastStatus = text;
         if (statusView != null) statusView.setText(text);
+        if (nameView != null) nameView.setTextColor(StatusText.dotColor(text));
+        if (sessionNameView != null) sessionNameView.setTextColor(StatusText.dotColor(text));
         if (statusDot != null) {
             GradientDrawable d = new GradientDrawable();
             d.setColor(StatusText.dotColor(text));
@@ -508,8 +509,18 @@ public class MainActivity extends Activity {
                 connState == CONN_READY, connState == CONN_DOWN, session.sid != null,
                 hasApproval, hasClarify, session.running, stoppedMs);
 
-        statusView.setText(StatusText.label(level));
+        String label = StatusText.label(level);
+        statusView.setText(label);
         statusView.setTextColor(StatusText.isEmphasized(level) ? ACCENT : MUTED);
+        int titleColor = StatusText.isEmphasized(level) ? ACCENT : StatusText.dotColor(label);
+        if (nameView != null) nameView.setTextColor(titleColor);
+        if (sessionNameView != null) sessionNameView.setTextColor(titleColor);
+        if (statusDot != null) {
+            GradientDrawable d = new GradientDrawable();
+            d.setColor(StatusText.dotColor(label));
+            d.setShape(GradientDrawable.OVAL);
+            statusDot.setBackground(d);
+        }
     }
 
     /** 回合结束提示音：走系统通知铃（受静音/勿扰控制），设置里可关。 */
@@ -610,43 +621,6 @@ public class MainActivity extends Activity {
         turnSync.sync();
     }
 
-    /** 录音状态变化：顶栏状态字 + 输入框边框变色，让人知道正在录。 */
-    void setRecordingUi(boolean recording) {
-        setStatus(recording ? "录音中…" : "已连接");
-        if (input == null) return;
-        if (recording) {
-            GradientDrawable d = new GradientDrawable();
-            d.setColor(TdUi.BG_ELEVATED);
-            d.setCornerRadius(dp(TdUi.RADIUS_LG));
-            d.setStroke(dp(2), TdUi.ERROR);
-            input.setBackground(d);
-        } else {
-            input.setBackgroundColor(android.graphics.Color.TRANSPARENT);
-        }
-    }
-
-    /** 按住输入框开始录音。 */
-    void beginVoiceHold() {
-        if (voice == null) voice = new VoiceInput(hosts.voiceHost());
-        voice.start();
-    }
-
-    /**
-     * 松开手指结束录音。
-     *
-     * 时序上可能先收到 ACTION_UP 再收到长按回调（手指抬起瞬间才触发长按判定），
-     * 所以这里用 voiceHeld 标记；start() 里如果发现手指已经抬起会立刻结束，见 VoiceInput。
-     */
-    void endVoiceHold() {
-        if (voice != null) voice.release();
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int req, String[] perms, int[] grants) {
-        super.onRequestPermissionsResult(req, perms, grants);
-        if (voice != null) voice.onPermissionResult(req, grants);
-    }
-
     // ================= 消息渲染（Mini 版式）=================
 
     TextView addUserMessage(String text, List<Uri> images, List<String> dataUris,
@@ -686,7 +660,15 @@ public class MainActivity extends Activity {
 
     void paintProfileChip() {
         if (nameView == null) return;
-        nameView.setText(profileDisplayName(profile));
+        String title = session.row == null ? "" : str(session.row.get("title"), "");
+        if (title.isEmpty()) title = "新会话";
+        String prof = profileDisplayName(profile);
+        if (prof == null || prof.isEmpty()) prof = "Hermes";
+        nameView.setText(prof);
+        if (sessionNameView != null) {
+            sessionNameView.setText(title);
+            sessionNameView.setTextColor(nameView.getCurrentTextColor());
+        }
         refreshComposerHint();
     }
 

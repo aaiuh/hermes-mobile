@@ -296,30 +296,6 @@ final class MainHosts {
         };
     }
 
-    // ================= VoiceInput（语音输入） =================
-
-    VoiceInput.Host voiceHost() {
-        return new VoiceInput.Host() {
-            public android.app.Activity activity() { return m; }
-
-            public EditText input() { return m.input; }
-
-            public void bg(Runnable task) { m.bg(task); }
-
-            public void ui(Runnable task) { m.ui.post(task); }
-
-            public void toast(String text) { TdToast.show(m, text); }
-
-            public void toastLong(String text) { TdToast.longShow(m, text); }
-
-            public void setRecording(boolean recording) { m.setRecordingUi(recording); }
-
-            public HermesClient client() { return m.client; }
-
-            public float fontScale() { return m.msgFontScale; }
-        };
-    }
-
     // ================= PushManager（推送通知） =================
 
     PushManager pushManager() {

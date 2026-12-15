@@ -668,14 +668,12 @@ class Smoke:
     def sidebar(self) -> str:
         self.tap(lambda s: s.top_title(), "top-left session title")
         snapshot = self.wait(
-            lambda s: bool(s.find_text("新建会话"))
-            and bool(s.find_text("机器人", exact=True))
-            and bool(s.find_text("会话", exact=True))
-            and (bool(s.find_hint("搜索会话"))
-                 or any(n.cy < s.height * 0.5 for n in s.edit_texts())),
-            "sidebar search/new-chat/bots/sessions", timeout=20)
-        self.assert_text(snapshot, "新建会话")
-        self.assert_text(snapshot, "机器人", exact=True)
+            lambda s: bool(s.find_text("新建对话"))
+            and bool(s.find_text("智能体", exact=True))
+            and bool(s.find_text("会话", exact=True)),
+            "sidebar new-chat/bots/sessions", timeout=20)
+        self.assert_text(snapshot, "新建对话")
+        self.assert_text(snapshot, "智能体", exact=True)
         self.assert_text(snapshot, "会话", exact=True)
         self.adb.back()
         self.wait(lambda s: s.has_main_surface() and not s.find_hint("搜索会话"),

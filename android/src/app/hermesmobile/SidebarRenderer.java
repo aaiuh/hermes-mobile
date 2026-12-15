@@ -93,9 +93,12 @@ final class SidebarRenderer {
         boolean showArchived();
 
         void setShowArchived(boolean value);
+
+        boolean onlyUnread();
     }
 
     private final Host host;
+    private boolean pinnedExpanded = true;
 
     SidebarRenderer(Host host) {
         this.host = host;
@@ -109,10 +112,12 @@ final class SidebarRenderer {
 
         // 置顶（跨 bot，和 WebApp 的 Pinned 段同一口径：置顶的会话排最前，不属于某个 bot 的列表）
         if (!host.pinnedGlobal().isEmpty() && host.filter().isEmpty()) {
-            list.addView(sectionLabel("置顶"));
-            for (Map<String, Object> row : host.pinnedGlobal()) {
-                list.addView(drawerRow(row, true));
-                list.addView(TdUi.divider(host.activity(), TdUi.SP_L));
+            list.addView(pinnedHeader());
+            if (pinnedExpanded) {
+                for (Map<String, Object> row : host.pinnedGlobal()) {
+                    if (!host.boolOf(row.get("pinned")) || !visible(row)) continue;
+                    list.addView(pinnedRow(row));
+                }
             }
         }
 
@@ -127,7 +132,7 @@ final class SidebarRenderer {
         boolean allEmpty = host.sessions().isEmpty() && cron.isEmpty()
                 && host.msgSessions().isEmpty() && host.archivedSessions().isEmpty();
 
-        list.addView(sectionLabelRow("会话", "全部已读", host::markAllRead));
+        list.addView(sectionLabel("会话"));
         if (allEmpty) {
             list.addView(emptyHint("暂无会话"));
             return;
@@ -178,6 +183,83 @@ final class SidebarRenderer {
         }
     }
 
+    private boolean visible(Map<String, Object> row) {
+        if (!host.onlyUnread()) return true;
+        String id = host.str(row.get("session_id"), host.str(row.get("id"), ""));
+        return id.equals(host.currentSid()) || host.isUnread(row);
+    }
+
+    /** WebApp 同款「已置顶」标题。 */
+    private View pinnedHeader() {
+        LinearLayout row = new LinearLayout(host.activity());
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(host.dp(44));
+        row.setPadding(host.dp(12), host.dp(14), host.dp(12), host.dp(4));
+        TextView h = TdUi.text(host.activity(), "已置顶", TdUi.FONT_XS, host.colorMuted());
+        row.addView(h);
+        View ch = TdIcon.view(host.activity(),
+                pinnedExpanded ? TdIcon.CHEVRON_DOWN : TdIcon.CHEVRON_RIGHT,
+                12, host.colorMuted());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(host.dp(12), host.dp(12));
+        lp.leftMargin = host.dp(4);
+        row.addView(ch, lp);
+        row.setOnClickListener(v -> {
+            pinnedExpanded = !pinnedExpanded;
+            render();
+        });
+        return row;
+    }
+
+    /** WebApp 置顶行：小圆点 + 标题 + 所属 bot/时间，紧凑一行。 */
+    private View pinnedRow(final Map<String, Object> row) {
+        Activity act = host.activity();
+        String title = host.str(row.get("title"), "");
+        if (title.isEmpty()) title = host.str(row.get("preview"), "未命名会话");
+        String agent = host.str(row.get("agent_label"), "");
+        String time = host.timeLabel(row.containsKey("last_active_at")
+                ? row.get("last_active_at") : row.get("last_active"));
+        LinearLayout item = new LinearLayout(act);
+        item.setOrientation(LinearLayout.HORIZONTAL);
+        item.setGravity(Gravity.CENTER_VERTICAL);
+        item.setMinimumHeight(host.dp(44));
+        item.setPadding(host.dp(14), host.dp(6), host.dp(14), host.dp(6));
+        GradientDrawable pressed = TdUi.box(TdUi.alpha(TdUi.BG_COMPONENT, 0.5f), TdUi.RADIUS_MD, act);
+        GradientDrawable normal = TdUi.box(Color.TRANSPARENT, TdUi.RADIUS_MD, act);
+        android.graphics.drawable.StateListDrawable sl = new android.graphics.drawable.StateListDrawable();
+        sl.addState(new int[]{android.R.attr.state_pressed}, pressed);
+        sl.addState(new int[]{}, normal);
+        item.setBackground(sl);
+        View dot = new View(act);
+        GradientDrawable dbg = new GradientDrawable();
+        dbg.setShape(GradientDrawable.OVAL);
+        dbg.setColor(host.colorMuted());
+        dot.setBackground(dbg);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(host.dp(5), host.dp(5));
+        dlp.rightMargin = host.dp(8);
+        item.addView(dot, dlp);
+        TextView t = TdUi.text(act, title, TdUi.FONT_S, host.colorText());
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        item.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        String tail = agent.isEmpty() ? time : host.join(" · ", agent, time);
+        TextView rt = TdUi.text(act, tail, TdUi.FONT_XS, host.colorMuted());
+        rt.setSingleLine(true);
+        rt.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f);
+        rlp.leftMargin = host.dp(8);
+        item.addView(rt, rlp);
+        item.setOnClickListener(v -> {
+            host.closeDrawer();
+            host.openPinned(row);
+        });
+        item.setOnLongClickListener(v -> {
+            host.sessionMenu(row);
+            return true;
+        });
+        return item;
+    }
+
     private TextView emptyHint(String text) {
         TextView none = new TextView(host.activity());
         none.setText(text);
@@ -197,6 +279,7 @@ final class SidebarRenderer {
                 String hay = (host.str(row.get("title"), "") + " " + host.str(row.get("preview"), "")).toLowerCase();
                 if (!hay.contains(filter.toLowerCase())) continue;
             }
+            if (!visible(row)) continue;
             shown++;
             if (grouped) {
                 String group = host.groupLabel(row);

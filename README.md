@@ -7,7 +7,7 @@ Hermes Agent 的安卓原生客户端。一个 APK，连上你自己的 Hermes �
 - 包名：`app.hermesmobile`
 - 体积：约 300 KB（零第三方依赖，仅用系统 API）
 - 最低系统：Android 8.0（API 26）
-- 当前版本：**0.11**
+- 当前版本：**0.38**
 
 ---
 
@@ -200,9 +200,9 @@ scripts/   test-all.sh、ui_smoke.py、verify-apk.sh、release.sh
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
-| 0.11 | 2026-12-15 | 对齐新版 WebApp：机器人行即 agent 行，点击进 Bot Chat；hidden 会话不进会话列表；新增跨 bot「置顶」段；名字取 ui_meta 标题、Bot Chat 取名册 canonical_session |
-| 0.10 | 2026-12-10 | 切主题时同步重绘历史，消除聊天区空白 |
-| 0.9 | 2026-12-10 | 切主题/字号时复用已加载的历史，不再重新拉取 |
+| 0.38 | 2026-12-15 | 放宽顶栏中间可用宽度并缩小字号，修复 Profile 名被省略 |
+| 0.37 | 2026-12-15 | 标题分隔圆点固定在标题栏正中，左右分别为 Profile 名与会话名 |
+| 0.36 | 2026-12-15 | 标题分隔圆点改自绘按字体行高垂直居中，不再偏高 |
 
 完整变更见 [CHANGELOG.md](CHANGELOG.md)；历史安装包在 [Releases](https://github.com/aaiuh/hermes-mobile/releases)。
 

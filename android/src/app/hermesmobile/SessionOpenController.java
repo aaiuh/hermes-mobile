@@ -40,7 +40,6 @@ final class SessionOpenController {
             host.session.wantTop = false;
         }
         String title = str(row.get("title"), "");
-        host.profileView.setText(title.isEmpty() ? "Hermes" : title);
         // 记住这次打开的会话：下次启动直接回到它（按 host.profile 各存一份，切 bot 不互相覆盖）
         host.getSharedPreferences(LoginActivity.PREFS, android.content.Context.MODE_PRIVATE).edit()
                 .putString("last_profile", host.profile)

@@ -29,6 +29,11 @@ public final class TdIcon {
     public static final String STOP = "stop";
     public static final String GEAR = "gear";
     public static final String SEARCH = "search";
+    public static final String FILTER = "filter";
+    public static final String CHAT = "chat";
+    public static final String BELL = "bell";
+    public static final String SIDEBAR_LEFT = "sidebar_left";
+    public static final String SIDEBAR_RIGHT = "sidebar_right";
     public static final String CHEVRON_DOWN = "chevron_down";
     public static final String CHEVRON_UP = "chevron_up";
     public static final String CHEVRON_RIGHT = "chevron_right";
@@ -48,7 +53,6 @@ public final class TdIcon {
     public static final String SQUARE = "square";           // 多选框未选
     public static final String SQUARE_CHECK = "square_check"; // 多选框已选
     public static final String QUESTION = "question";        // 提问卡标题
-    public static final String MIC = "mic";              // 语音输入
     public static final String CIRCLE = "circle";
     public static final String CIRCLE_HALF = "circle_half";
 
@@ -194,6 +198,50 @@ public final class TdIcon {
                     c.drawLine(cx + r * 0.55f, cy + r * 0.55f, x1 - s * 0.06f, y1 - s * 0.06f, paint);
                     break;
                 }
+                case FILTER: {
+                    Path p = new Path();
+                    p.moveTo(x0 + s * 0.12f, y0 + s * 0.18f);
+                    p.lineTo(x1 - s * 0.12f, y0 + s * 0.18f);
+                    p.lineTo(cx + s * 0.10f, cy + s * 0.02f);
+                    p.lineTo(cx + s * 0.10f, y1 - s * 0.18f);
+                    p.lineTo(cx - s * 0.10f, y1 - s * 0.06f);
+                    p.lineTo(cx - s * 0.10f, cy + s * 0.02f);
+                    p.close();
+                    c.drawPath(p, paint);
+                    break;
+                }
+                case CHAT: {
+                    float l = x0 + s * 0.10f, t = y0 + s * 0.14f, r = x1 - s * 0.10f, b = y1 - s * 0.22f;
+                    RectF box = new RectF(l, t, r, b);
+                    c.drawRoundRect(box, s * 0.16f, s * 0.16f, paint);
+                    Path tail = new Path();
+                    tail.moveTo(l + s * 0.22f, b);
+                    tail.lineTo(l + s * 0.22f, b + s * 0.16f);
+                    tail.lineTo(l + s * 0.42f, b);
+                    c.drawPath(tail, paint);
+                    break;
+                }
+                case SIDEBAR_LEFT:
+                case SIDEBAR_RIGHT: {
+                    float l = x0 + s * 0.18f, t = y0 + s * 0.11f, r = x1 - s * 0.18f, b = y1 - s * 0.11f;
+                    RectF box = new RectF(l, t, r, b);
+                    c.drawRoundRect(box, s * 0.06f, s * 0.06f, paint);
+                    float dividerX = SIDEBAR_LEFT.equals(name) ? l + (r - l) * 0.36f : l + (r - l) * 0.64f;
+                    c.drawLine(dividerX, t, dividerX, b, paint);
+                    break;
+                }
+                case BELL: {
+                    Path bell = new Path();
+                    bell.moveTo(cx - s * 0.22f, y1 - s * 0.18f);
+                    bell.lineTo(cx - s * 0.22f, cy);
+                    bell.quadTo(cx - s * 0.22f, y0 + s * 0.14f, cx, y0 + s * 0.14f);
+                    bell.quadTo(cx + s * 0.22f, y0 + s * 0.14f, cx + s * 0.22f, cy);
+                    bell.lineTo(cx + s * 0.22f, y1 - s * 0.18f);
+                    c.drawPath(bell, paint);
+                    c.drawLine(cx - s * 0.30f, y1 - s * 0.18f, cx + s * 0.30f, y1 - s * 0.18f, paint);
+                    c.drawLine(cx, y1 - s * 0.18f, cx, y1 - s * 0.08f, paint);
+                    break;
+                }
                 case CHEVRON_DOWN: {
                     float d = s * 0.20f;
                     Path p = new Path();
@@ -332,22 +380,6 @@ public final class TdIcon {
                         c.drawLine(bx + bw / 2f, cy + s * 0.27f,
                                 bx + bw / 2f, cy + s * 0.27f - hs2[i], paint);
                     }
-                    break;
-                }
-                case MIC: {
-                    // 麦克风：胶囊头 + 支架弧 + 立杆
-                    float hw = s * 0.16f;          // 胶囊半宽
-                    float top = cy - s * 0.34f;
-                    float bottom = cy + s * 0.06f;
-                    RectF cap = new RectF(cx - hw, top, cx + hw, bottom);
-                    float rad = hw;
-                    c.drawRoundRect(cap, rad, rad, paint);
-                    // 支架：半圆弧
-                    RectF arc = new RectF(cx - s * 0.30f, cy - s * 0.16f,
-                            cx + s * 0.30f, cy + s * 0.30f);
-                    c.drawArc(arc, 0, 180, false, paint);
-                    // 立杆
-                    c.drawLine(cx, cy + s * 0.30f, cx, cy + s * 0.44f, paint);
                     break;
                 }
                 case CIRCLE: {

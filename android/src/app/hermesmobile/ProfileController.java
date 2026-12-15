@@ -88,7 +88,7 @@ final class ProfileController {
                     host.profiles.clear();
                     host.profiles.addAll(list);
                     host.refreshComposerHint();
-                    if (host.nameView != null) host.nameView.setText(host.profileDisplayName(host.profile));
+                    host.paintProfileChip();
                     this.activity.clear();
                     this.activity.putAll(activity);
                     host.pinnedGlobal.clear();

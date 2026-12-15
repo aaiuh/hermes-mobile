@@ -82,7 +82,7 @@ final class ModelPanel {
     void loadModelInfo() {
         host.bg(() -> {
             try {
-                final Map<String, Object> info = host.client.modelInfo();
+                final Map<String, Object> info = host.client.modelInfo(host.profile);
                 final String m = str(info.get("model"), "");
                 final String prov = str(info.get("provider"), "");
                 host.ui.post(() -> {
@@ -156,18 +156,21 @@ final class ModelPanel {
         box.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(host.PANEL);
-        bg.setCornerRadius(host.dp(16));
+        float r = host.dp(20);
+        bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         bg.setStroke(host.dp(1), host.LINE);
         box.setBackground(bg);
-        box.setPadding(host.dp(16), host.dp(16), host.dp(16), host.dp(8));
+        box.setPadding(host.dp(20), host.dp(12), host.dp(20), host.dp(12));
+        box.addView(Dialogs.handle(host));
 
         LinearLayout headRow = new LinearLayout(host);
         headRow.setOrientation(LinearLayout.HORIZONTAL);
         headRow.setGravity(Gravity.CENTER_VERTICAL);
+        headRow.setPadding(host.dp(4), host.dp(6), 0, host.dp(10));
         TextView title = new TextView(host);
         title.setText("选择模型");
         title.setTextColor(host.FG);
-        title.setTextSize(TdUi.FONT_M);
+        title.setTextSize(TdUi.FONT_L);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         headRow.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -181,13 +184,16 @@ final class ModelPanel {
         headRow.addView(host.effortBars);
         box.addView(headRow);
 
-        TextView cur = new TextView(host);
-        cur.setText("当前：" + (host.currentModel.isEmpty() ? "—" : host.currentModel)
-                + (host.currentProvider.isEmpty() ? "" : "（" + host.currentProvider + "）"));
+        // 当前模型：每次重绘同步，不再停留在打开弹窗时的旧快照
+        final TextView cur = new TextView(host);
         cur.setTextColor(host.MUTED);
         cur.setTextSize(TdUi.FONT_XS);
-        cur.setPadding(0, host.dp(4), 0, host.dp(8));
-        box.addView(cur);
+        cur.setPadding(host.dp(12), host.dp(10), host.dp(12), host.dp(10));
+        cur.setBackground(TdUi.boxStroke(host.SURFACE, 12, host.LINE, host));
+        LinearLayout.LayoutParams curlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        curlp.bottomMargin = host.dp(10);
+        box.addView(cur, curlp);
 
         final EditText search = new EditText(host);
         search.setHint("搜索模型");
@@ -195,28 +201,28 @@ final class ModelPanel {
         search.setHintTextColor(host.MUTED);
         search.setTextSize(TdUi.FONT_S);
         search.setSingleLine(true);
-        search.setPadding(host.dp(8), host.dp(8), host.dp(8), host.dp(8));
-        GradientDrawable sbg = new GradientDrawable();
-        sbg.setColor(host.SURFACE);
-        sbg.setCornerRadius(host.dp(8));
-        sbg.setStroke(host.dp(1), host.LINE);
-        search.setBackground(sbg);
-        box.addView(search);
+        search.setPadding(host.dp(14), host.dp(12), host.dp(14), host.dp(12));
+        search.setBackground(TdUi.boxStroke(host.SURFACE, 12, host.LINE, host));
+        box.addView(search, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         final LinearLayout listBox = new LinearLayout(host);
         listBox.setOrientation(LinearLayout.VERTICAL);
-        listBox.setPadding(0, host.dp(8), 0, 0);
+        listBox.setBackground(TdUi.boxStroke(host.SURFACE, 16, host.LINE, host));
+        listBox.setPadding(0, host.dp(4), 0, host.dp(4));
         ScrollView sc = new ScrollView(host);
         sc.addView(listBox, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.min(host.dp(360),
                 (int) (host.getResources().getDisplayMetrics().heightPixels * 0.45f)));
+        slp.topMargin = host.dp(10);
         box.addView(sc, slp);
 
         LinearLayout btns = new LinearLayout(host);
         btns.setOrientation(LinearLayout.HORIZONTAL);
         btns.setGravity(Gravity.END);
+        btns.setPadding(0, host.dp(10), 0, 0);
         TextView refresh = TdUi.button(host, "刷新", "text", TdUi.BTN_MEDIUM, null);
         LinearLayout.LayoutParams rfLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -234,8 +240,7 @@ final class ModelPanel {
             w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
             w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             android.view.WindowManager.LayoutParams lp = w.getAttributes();
-            lp.dimAmount = 0.6f;
-            // 底部弹层：满宽贴底（模型选择是高频操作，按 TDesign Popup 处理）
+            lp.dimAmount = 0.5f;
             lp.width = android.view.WindowManager.LayoutParams.MATCH_PARENT;
             lp.gravity = Gravity.BOTTOM;
             w.setAttributes(lp);
@@ -243,7 +248,11 @@ final class ModelPanel {
         d.setCanceledOnTouchOutside(true);
         d.show();
 
-        final Runnable render = () -> renderModelRows(listBox, search.getText().toString(), d);
+        final Runnable render = () -> {
+            cur.setText("当前模型  " + (host.currentModel.isEmpty() ? "—" : host.currentModel)
+                    + (host.currentProvider.isEmpty() ? "" : "  ·  " + host.currentProvider));
+            renderModelRows(listBox, search.getText().toString(), d);
+        };
         refresh.setOnClickListener(v -> loadModelOptions(true, render));
         search.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {
@@ -264,33 +273,61 @@ final class ModelPanel {
         container.removeAllViews();
         String f = filter == null ? "" : filter.trim().toLowerCase(Locale.US);
         int shown = 0;
+        String lastProvider = null;
         for (final String[] row : host.modelRows) {
-            String label = row[1] + " · " + row[0];
-            if (!f.isEmpty() && !label.toLowerCase(Locale.US).contains(f)) continue;
-            shown++;
+            String hay = (row[0] + " " + row[1]).toLowerCase(Locale.US);
+            if (!f.isEmpty() && !hay.contains(f)) continue;
             boolean isCur = row[1].equals(host.currentModel) || host.currentModel.endsWith("/" + row[1]);
+            if (!row[0].equals(lastProvider)) {
+                lastProvider = row[0];
+                TextView ph = new TextView(host);
+                ph.setText(row[0].toUpperCase(Locale.US));
+                ph.setTextColor(host.MUTED);
+                ph.setTextSize(TdUi.FONT_XS);
+                ph.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+                ph.setPadding(host.dp(14), host.dp(8), host.dp(14), host.dp(4));
+                container.addView(ph);
+            }
+            shown++;
+            LinearLayout r = new LinearLayout(host);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setMinimumHeight(host.dp(50));
+            r.setPadding(host.dp(14), host.dp(10), host.dp(10), host.dp(10));
+            r.setBackground(TdUi.pressed(host, Color.TRANSPARENT, 12));
             TextView t = new TextView(host);
-            t.setText(row[1] + "  " + row[0] + (isCur ? "   · 当前" : ""));
+            t.setText(row[1]);
             t.setTextColor(isCur ? host.ACCENT : host.FG);
             t.setTextSize(TdUi.FONT_S);
             t.setSingleLine(true);
             t.setEllipsize(TextUtils.TruncateAt.END);
-            t.setPadding(host.dp(8), host.dp(12), host.dp(8), host.dp(12));
-            t.setOnClickListener(v -> {
+            r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            View mark = TdIcon.view(host, isCur ? TdIcon.CHECK : TdIcon.CHEVRON_RIGHT, 16,
+                    isCur ? host.ACCENT : host.MUTED);
+            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(host.dp(16), host.dp(16));
+            mlp.leftMargin = host.dp(8);
+            r.addView(mark, mlp);
+            r.setOnClickListener(v -> {
                 d.dismiss();
                 if (!isCur) switchModel(row[0], row[1]);
             });
-            container.addView(t);
+            container.addView(r);
+            View line = new View(host);
+            line.setBackgroundColor(host.LINE);
+            LinearLayout.LayoutParams div = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, host.dp(1));
+            div.leftMargin = host.dp(14);
+            div.rightMargin = host.dp(14);
+            container.addView(line, div);
         }
         if (shown == 0) {
             TextView none = new TextView(host);
             none.setText(host.modelRows.isEmpty() ? "加载中…（或没有可用模型）" : "没有匹配的模型");
             none.setTextColor(host.MUTED);
             none.setTextSize(TdUi.FONT_XS);
-            none.setPadding(host.dp(8), host.dp(16), host.dp(8), host.dp(16));
+            none.setPadding(host.dp(14), host.dp(16), host.dp(14), host.dp(16));
             container.addView(none);
         }
     }
-
 
 }

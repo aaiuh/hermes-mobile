@@ -132,7 +132,6 @@ final class NewChatFlow {
                     host.session.sid = sid;
                     host.session.row = null;
                     host.paintProfileChip();
-                    host.profileView.setText("Hermes");
                     host.chatBox.removeAllViews();
                     host.cards.approvals().clearApprovals();
                     host.turns.reset();

@@ -753,7 +753,16 @@ public final class HermesClient {
     /** 会话统计（token / 上下文 / TPS），点按钮时现取。 */
     /** 当前模型信息（GET /api/model/info，含上下文长度）。 */
     public Map<String, Object> modelInfo() throws IOException {
-        Http.Resp r = http.get("/api/model/info");
+        return modelInfo(null);
+    }
+
+    /** 取当前模型信息；指定 profile 时按该 profile 读，避免拿到 default 的模型。 */
+    public Map<String, Object> modelInfo(String profile) throws IOException {
+        String path = "/api/model/info";
+        if (profile != null && !profile.isEmpty() && !"default".equals(profile)) {
+            path += "?profile=" + encode(profile);
+        }
+        Http.Resp r = http.get(path);
         if (!r.ok()) throw new IOException("取模型信息失败: " + r.code);
         return Json.obj(r.body);
     }
@@ -958,36 +967,6 @@ public final class HermesClient {
         if (n.endsWith(".zip")) return "application/zip";
         if (n.endsWith(".apk")) return "application/vnd.android.package-archive";
         return "application/octet-stream";
-    }
-
-    /**
-     * 语音转文字（/api/audio/transcribe）。
-     *
-     * 注意：需要网关 config.yaml 里 `stt.enabled: true`，否则返回 400 并说明原因。
-     * 客户端把这段原因原样抛给界面，让用户知道该去改哪儿，而不是笼统的"识别失败"。
-     */
-    public String transcribe(byte[] audio, String mime) throws IOException {
-        String m = (mime == null || mime.isEmpty()) ? "audio/wav" : mime;
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("data_url", "data:" + m + ";base64," + B64.encode(audio));
-        body.put("mime_type", m);
-        Http.Resp r = http.postJson("/api/audio/transcribe", Json.str(body));
-        log("transcribe -> " + r.code);
-        if (!r.ok()) {
-            // 网关把原因放在 detail 里。它常常是一长串「可以装哪些 provider」的建议，
-            // 整条弹出来会占满半屏，所以只留第一句（真正的原因），细节看日志。
-            String why = brief(r.body);
-            int dot = why.indexOf("。");
-            int dot2 = why.indexOf(". ");
-            int cut = dot > 0 ? dot : dot2;
-            String head = cut > 20 ? why.substring(0, cut) : (why.length() > 120 ? why.substring(0, 120) + "…" : why);
-            log("transcribe 失败详情: " + why);
-            throw new IOException("语音识别不可用：" + head);
-        }
-        Map<String, Object> out = Json.obj(r.body);
-        String text = strOf(out.get("text"));
-        if (text.isEmpty()) text = strOf(out.get("transcript"));
-        return text;
     }
 
     /**

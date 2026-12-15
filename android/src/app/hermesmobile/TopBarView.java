@@ -8,6 +8,7 @@ package app.hermesmobile;
 
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -16,9 +17,10 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.PopupWindow;
 import android.widget.TextView;
 
-/** 顶栏：会话标题（开侧栏）/ profile 与连接状态 / 设置入口。 */
+/** 顶栏：左开可抽屉 / 中间会话名与连接状态 / 右开设置。 */
 final class TopBarView {
 
     private final MainActivity host;
@@ -32,10 +34,17 @@ final class TopBarView {
         LinearLayout wrap = new LinearLayout(host);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setBackgroundColor(host.BG);
+        // 顶栏是浮在聊天层上的：整个顶栏要吃掉触摸，未命中子按钮时也不穿透到下面的消息
+        wrap.setClickable(true);
+        wrap.setOnClickListener(v -> {});
+        wrap.setOnLongClickListener(v -> true);
 
         // 用 FrameLayout：中间块相对「整条栏」居中（LinearLayout 里左右宽度不等时会偏）
         FrameLayout bar = new FrameLayout(host);
         bar.setPadding(host.dp(TdUi.SP_M), 0, host.dp(TdUi.SP_M), 0);
+        bar.setClickable(true);
+        bar.setOnClickListener(v -> {});
+        bar.setOnLongClickListener(v -> true);
         wrap.addView(bar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, host.dp(56)));   // TDesign 导航栏高度 56dp
 
@@ -43,96 +52,73 @@ final class TopBarView {
         LinearLayout leftBox = new LinearLayout(host);
         leftBox.setOrientation(LinearLayout.HORIZONTAL);
         leftBox.setGravity(Gravity.CENTER_VERTICAL);
-        host.profileView = new TextView(host);
-        host.profileView.setText("Hermes");
-        host.profileView.setTextColor(TdUi.TEXT_PRIMARY);
-        host.profileView.setTextSize(TdUi.FONT_M);
-        host.profileView.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        host.profileView.setSingleLine(true);
-        host.profileView.setMaxWidth(host.dp(150));
-        host.profileView.setEllipsize(TextUtils.TruncateAt.END);
-        leftBox.addView(host.profileView);
-        View leftChev = TdIcon.view(host, TdIcon.CHEVRON_DOWN, 16, TdUi.TEXT_SECONDARY);
-        LinearLayout.LayoutParams lclp = new LinearLayout.LayoutParams(host.dp(16), host.dp(16));
-        lclp.leftMargin = host.dp(2);
-        leftBox.addView(leftChev, lclp);
-        leftBox.setPadding(host.dp(4), host.dp(8), host.dp(4), host.dp(8));
+        View leftSidebar = TdIcon.view(host, TdIcon.SIDEBAR_LEFT, 22, TdUi.TEXT_SECONDARY, 1.2f);
+        LinearLayout.LayoutParams lslp = new LinearLayout.LayoutParams(host.dp(22), host.dp(22));
+        leftBox.addView(leftSidebar, lslp);
+        leftBox.setPadding(host.dp(10), host.dp(8), host.dp(10), host.dp(8));
+        leftBox.setContentDescription("打开左侧栏");
         leftBox.setOnClickListener(v -> host.openDrawer());
         FrameLayout.LayoutParams leftLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         leftLp.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
         bar.addView(leftBox, leftLp);
 
-        // 中：profile 显示名（单击回最新、双击刷新）+ 下面一行连接状态
+        // 中：Profile 名（右对齐）· 固定正中圆点 · 会话名（左对齐）
         LinearLayout center = new LinearLayout(host);
-        center.setOrientation(LinearLayout.VERTICAL);
-        center.setGravity(Gravity.CENTER_HORIZONTAL);
+        center.setOrientation(LinearLayout.HORIZONTAL);
+        center.setGravity(Gravity.CENTER_VERTICAL);
+        center.setClickable(true);
+        center.setContentDescription("查看连接详情");
+        center.setOnClickListener(this::showConnectionDetails);
 
         host.nameView = new TextView(host);
         host.nameView.setText(host.profileDisplayName(host.profile));
         host.nameView.setTextColor(TdUi.TEXT_PRIMARY);
         host.nameView.setTextSize(TdUi.FONT_S);
-        host.nameView.setTypeface(Typeface.DEFAULT, Typeface.NORMAL);
+        host.nameView.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         host.nameView.setSingleLine(true);
-        host.nameView.setGravity(Gravity.CENTER);
+        host.nameView.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         host.nameView.setEllipsize(TextUtils.TruncateAt.END);
         center.addView(host.nameView, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        LinearLayout statusRow = new LinearLayout(host);
-        statusRow.setOrientation(LinearLayout.HORIZONTAL);
-        statusRow.setGravity(Gravity.CENTER);
         host.statusDot = new View(host);
         GradientDrawable dotBg = new GradientDrawable();
         dotBg.setColor(TdUi.SUCCESS);
         dotBg.setShape(GradientDrawable.OVAL);
         host.statusDot.setBackground(dotBg);
-        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(host.dp(6), host.dp(6));
-        dotLp.rightMargin = host.dp(4);
-        statusRow.addView(host.statusDot, dotLp);
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(host.dp(5), host.dp(5));
+        dotLp.leftMargin = host.dp(6);
+        dotLp.rightMargin = host.dp(6);
+        dotLp.gravity = Gravity.CENTER_VERTICAL;
+        center.addView(host.statusDot, dotLp);
 
-        host.statusView = new TextView(host);
+        host.sessionNameView = new TextView(host);
+        host.sessionNameView.setText("新会话");
+        host.sessionNameView.setTextColor(TdUi.TEXT_PRIMARY);
+        host.sessionNameView.setTextSize(TdUi.FONT_S);
+        host.sessionNameView.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        host.sessionNameView.setSingleLine(true);
+        host.sessionNameView.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        host.sessionNameView.setEllipsize(TextUtils.TruncateAt.END);
+        center.addView(host.sessionNameView, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        host.statusView = new TextView(host);   // 仅存状态文字，不再显示
         host.statusView.setText(host.lastStatus);
-        host.statusView.setTextColor(TdUi.TEXT_SECONDARY);
-        host.statusView.setTextSize(TdUi.FONT_XS);
-        host.statusView.setSingleLine(true);
-        host.statusView.setGravity(Gravity.CENTER);
-        host.statusView.setEllipsize(TextUtils.TruncateAt.END);
-        statusRow.addView(host.statusView);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.topMargin = host.dp(1);
-        center.addView(statusRow, slp);
+
+        host.profileView = host.nameView;   // 兼容旧引用：顶栏中间现在显示会话名
+        host.paintProfileChip();
 
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         clp.gravity = Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL;
-        clp.leftMargin = host.dp(96);
-        clp.rightMargin = host.dp(96);
+        clp.leftMargin = host.dp(56);
+        clp.rightMargin = host.dp(56);
         bar.addView(center, clp);
 
-        // 标题区手势：单击回到最新，双击刷新会话
-        final android.view.GestureDetector tap = new android.view.GestureDetector(host,
-                new android.view.GestureDetector.SimpleOnGestureListener() {
-                    @Override
-                    public boolean onSingleTapConfirmed(android.view.MotionEvent e) {
-                        if (host.session.sid == null) return true;
-                        host.followBottom = true;
-                        host.scrollBottom();
-                        return true;
-                    }
-
-                    @Override
-                    public boolean onDoubleTap(android.view.MotionEvent e) {
-                        host.refreshCurrentSession();
-                        return true;
-                    }
-                });
-        center.setClickable(true);
-        center.setOnTouchListener((v, ev) -> tap.onTouchEvent(ev));
-
-        // 右：三横 → 设置（侧栏不再单独留设置入口）
-        FrameLayout menu = TdIcon.button(host, TdIcon.MENU, 20, TdUi.TEXT_PRIMARY, host::openSettings);
+        // 右：右侧栏图标 → 设置抽屉
+        FrameLayout menu = TdIcon.button(host, TdIcon.SIDEBAR_RIGHT, 22, TdUi.TEXT_SECONDARY, host::openSettings, 1.2f);
         menu.setBackground(TdUi.pressed(host, Color.TRANSPARENT, TdUi.RADIUS_MD));
         FrameLayout.LayoutParams menuLp = new FrameLayout.LayoutParams(host.dp(44), host.dp(44));
         menuLp.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
@@ -144,5 +130,77 @@ final class TopBarView {
         return wrap;
     }
 
+
+    /** 点状态圆点：下拉连接详情浮窗。 */
+    private void showConnectionDetails(View anchor) {
+        LinearLayout card = new LinearLayout(host);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(host.dp(16), host.dp(14), host.dp(16), host.dp(14));
+        card.setBackground(TdUi.boxStroke(TdUi.BG_CONTAINER, 16, TdUi.BORDER, host));
+
+        TextView title = new TextView(host);
+        title.setText("连接详情");
+        title.setTextColor(TdUi.TEXT_PRIMARY);
+        title.setTextSize(TdUi.FONT_M);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setPadding(0, 0, 0, host.dp(8));
+        card.addView(title);
+
+        String st = host.statusView == null || host.statusView.getText() == null
+                ? host.lastStatus : host.statusView.getText().toString();
+        if (st == null || st.isEmpty()) st = host.lastStatus;
+        String server = host.getSharedPreferences(LoginActivity.PREFS,
+                android.content.Context.MODE_PRIVATE).getString(LoginActivity.KEY_URL, "—");
+        String sid = host.session.sid == null || host.session.sid.isEmpty()
+                ? "未选择" : host.session.sid;
+        String model = host.currentModel == null || host.currentModel.isEmpty()
+                ? "—" : host.currentModel
+                + (host.currentProvider == null || host.currentProvider.isEmpty()
+                ? "" : "  ·  " + host.currentProvider);
+        boolean wsReady = host.ws != null && host.ws.isReady();
+
+        addDetail(card, "状态", st);
+        addDetail(card, "服务器", server);
+        addDetail(card, "Profile", host.profile == null || host.profile.isEmpty() ? "default" : host.profile);
+        addDetail(card, "会话", sid);
+        addDetail(card, "模型", model);
+        addDetail(card, "WebSocket", wsReady ? "已就绪" : "未就绪");
+
+        PopupWindow pw = new PopupWindow(host);
+        pw.setContentView(card);
+        int width = Math.min(host.dp(286),
+                host.getResources().getDisplayMetrics().widthPixels - host.dp(32));
+        pw.setWidth(width);
+        pw.setHeight(ViewGroup.LayoutParams.WRAP_CONTENT);
+        pw.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        pw.setOutsideTouchable(true);
+        pw.setFocusable(true);
+        pw.setElevation(host.dp(8));
+        int[] loc = new int[2];
+        anchor.getLocationOnScreen(loc);
+        int y = loc[1] + anchor.getHeight() + host.dp(4);
+        pw.showAtLocation(anchor, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, y);
+    }
+
+    private void addDetail(LinearLayout card, String key, String value) {
+        LinearLayout row = new LinearLayout(host);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, host.dp(5), 0, host.dp(5));
+        TextView k = new TextView(host);
+        k.setText(key);
+        k.setTextColor(TdUi.TEXT_SECONDARY);
+        k.setTextSize(TdUi.FONT_XS);
+        k.setLayoutParams(new LinearLayout.LayoutParams(host.dp(78), ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.addView(k);
+        TextView v = new TextView(host);
+        v.setText(value);
+        v.setTextColor(TdUi.TEXT_PRIMARY);
+        v.setTextSize(TdUi.FONT_XS);
+        v.setSingleLine(false);
+        v.setLongClickable(true);
+        v.setTextIsSelectable(true);
+        row.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(row);
+    }
 
 }

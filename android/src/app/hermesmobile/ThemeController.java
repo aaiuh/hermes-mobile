@@ -6,7 +6,7 @@
  */
 package app.hermesmobile;
 
-/** 主题与字号：读取偏好、刷新 TdUi token、同步系统状态栏。 */
+/** 固定浅色主题与字号：刷新 TdUi token、同步系统状态栏。 */
 final class ThemeController {
 
     private final MainActivity host;
@@ -18,7 +18,8 @@ final class ThemeController {
     @SuppressWarnings("deprecation")
     void apply() {
         android.content.SharedPreferences sp = host.getSharedPreferences(LoginActivity.PREFS, android.content.Context.MODE_PRIVATE);
-        host.lightTheme = "light".equals(sp.getString("theme", "dark"));
+        host.lightTheme = true;                 // 只保留浅色主题
+        sp.edit().remove("theme").apply();      // 清掉旧版本存过的深色偏好
         host.msgFontScale = sp.getFloat("font_scale", 1f);
         Dialogs.setTheme(host.lightTheme);   // 所有弹窗共用一套调色板
         // 组件层 token 与全站字号：浅色主题与字号缩放都从这里统一生效
@@ -43,13 +44,8 @@ final class ThemeController {
         host.getWindow().setNavigationBarColor(host.BG);
         android.view.View decor = host.getWindow().getDecorView();
         int vis = decor.getSystemUiVisibility();
-        if (host.lightTheme) {
-            vis |= android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-                    | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-        } else {
-            vis &= ~(android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-                    | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        }
+        vis |= android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         decor.setSystemUiVisibility(vis);
     }
 

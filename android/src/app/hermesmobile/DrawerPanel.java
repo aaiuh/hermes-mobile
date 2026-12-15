@@ -52,9 +52,63 @@ final class DrawerPanel {
     CronSection cronSection;
 
     private int searchToken;
+    private EditText searchField;
+    private View filterButton;
+    private boolean agentsExpanded = true;
+    private boolean onlyUnread;
 
     DrawerPanel(MainActivity host) {
         this.host = host;
+    }
+
+    // ---- WebApp 侧栏配色（深色蓝紫 / 浅色沿用 TDesign 浅色） ----
+    private int dBg() { return host.lightTheme ? host.PANEL : Color.parseColor("#0B1020"); }
+    private int dCard() { return host.lightTheme ? Color.parseColor("#F5F7FC") : Color.parseColor("#141B2E"); }
+    private int dCardSelected() { return host.lightTheme ? Color.parseColor("#E7ECFF") : Color.parseColor("#2A3B84"); }
+    private int dBorder() { return host.lightTheme ? host.LINE : Color.parseColor("#283553"); }
+    private int dBorderSelected() { return host.lightTheme ? TdUi.BRAND : Color.parseColor("#6577FF"); }
+    private int dText() { return host.lightTheme ? host.FG : Color.parseColor("#F2F5FF"); }
+    private int dMuted() { return host.lightTheme ? host.MUTED : Color.parseColor("#8F97B2"); }
+    private int dAccent() { return host.lightTheme ? host.ACCENT : Color.parseColor("#7383FF"); }
+    private int dHighlight() { return host.lightTheme ? host.RAISED : Color.parseColor("#1A2542"); }
+    private int dGreen() { return host.lightTheme ? TdUi.SUCCESS : Color.parseColor("#3DDC97"); }
+    private int dToolBg() { return host.lightTheme ? TdUi.BG_COMPONENT : Color.parseColor("#1A2238"); }
+
+    private String currentProfileLabel() {
+        String label = host.profiles.isEmpty() ? "" : ContentFormat.profileDisplayName(host.profiles, host.profile);
+        if (label == null || label.trim().isEmpty()) label = host.profile == null ? "" : host.profile;
+        return label;
+    }
+
+    private String initialOf(String label) {
+        if (label == null) return "H";
+        String t = label.trim();
+        return t.isEmpty() ? "H" : t.substring(0, 1).toUpperCase();
+    }
+
+    private int avatarColor(String key) {
+        int[] colors = {
+                Color.parseColor("#D8674F"), Color.parseColor("#4776E6"),
+                Color.parseColor("#2BA471"), Color.parseColor("#8B5CF6"),
+                Color.parseColor("#D99A3D"), Color.parseColor("#2FA6B8")
+        };
+        if (key != null && key.toLowerCase().contains("hermes mobile")) return colors[0];
+        return colors[Math.abs((key == null ? "" : key).hashCode()) % colors.length];
+    }
+
+    private FrameLayout iconButton(String icon, Runnable click) {
+        FrameLayout btn = new FrameLayout(host);
+        btn.setBackground(TdUi.box(dToolBg(), TdUi.RADIUS_MD, host));
+        int size = host.dp(40);
+        btn.setLayoutParams(new LinearLayout.LayoutParams(size, size));
+        View ic = TdIcon.view(host, icon, 18, dMuted());
+        FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(host.dp(18), host.dp(18));
+        ilp.gravity = Gravity.CENTER;
+        btn.addView(ic, ilp);
+        btn.setClickable(true);
+        btn.setFocusable(true);
+        btn.setOnClickListener(v -> click.run());
+        return btn;
     }
 
     boolean isOpen() {
@@ -79,36 +133,68 @@ final class DrawerPanel {
     View build() {
         LinearLayout pane = new LinearLayout(host);
         pane.setOrientation(LinearLayout.VERTICAL);
-        pane.setBackgroundColor(host.PANEL);
+        pane.setBackgroundColor(dBg());
         pane.setPadding(0, host.dp(40), 0, 0);
         pane.setElevation(0);   // 抽屉靠更深一层的色阶分层，不用阴影
 
         LinearLayout head = new LinearLayout(host);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(host.dp(16), host.dp(8), host.dp(12), host.dp(8));
+        head.setPadding(host.dp(20), host.dp(8), host.dp(14), host.dp(6));
 
         TextView title = new TextView(host);
-        title.setText("Hermes");
-        title.setTextColor(host.FG);
-        title.setTextSize(TdUi.FONT_M);
+        title.setText("对话");
+        title.setTextColor(dText());
+        title.setTextSize(TdUi.FONT_XL);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        LinearLayout tools = new LinearLayout(host);
+        tools.setOrientation(LinearLayout.HORIZONTAL);
+        tools.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout checkBtn = iconButton(TdIcon.CHECK, this::markAllRead);
+        tools.addView(checkBtn);
+        filterButton = iconButton(TdIcon.FILTER, () -> {
+            onlyUnread = !onlyUnread;
+            filterButton.setAlpha(onlyUnread ? 1f : 0.62f);
+            host.renderDrawer();
+        });
+        filterButton.setAlpha(0.62f);
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(host.dp(40), host.dp(40));
+        flp.leftMargin = host.dp(6);
+        tools.addView(filterButton, flp);
+        FrameLayout searchBtn = iconButton(TdIcon.SEARCH, () -> {
+            boolean show = searchField != null && searchField.getVisibility() != View.VISIBLE;
+            if (searchField != null) {
+                searchField.setVisibility(show ? View.VISIBLE : View.GONE);
+                if (show) searchField.requestFocus();
+                else {
+                    searchField.setText("");
+                    host.sessionFilter = "";
+                    host.renderDrawer();
+                }
+            }
+        });
+        LinearLayout.LayoutParams slp3 = new LinearLayout.LayoutParams(host.dp(40), host.dp(40));
+        slp3.leftMargin = host.dp(6);
+        tools.addView(searchBtn, slp3);
+        head.addView(tools);
         pane.addView(head);
 
-        // 会话搜索（本地即时过滤 + 防抖的服端搜索）
+        // 搜索框默认收起，点右上放大镜展开（和 WebApp 一致）
         EditText search = new EditText(host);
+        searchField = search;
         search.setHint("搜索会话");
-        search.setTextColor(TdUi.TEXT_PRIMARY);
-        search.setHintTextColor(TdUi.TEXT_PLACEHOLDER);
+        search.setTextColor(dText());
+        search.setHintTextColor(dMuted());
         search.setTextSize(TdUi.FONT_S);
         search.setSingleLine(true);
         search.setPadding(host.dp(TdUi.SP_M), host.dp(TdUi.SP_S), host.dp(TdUi.SP_M), host.dp(TdUi.SP_S));
         search.setMinHeight(host.dp(TdUi.BTN_MEDIUM));
         GradientDrawable sbg = new GradientDrawable();
-        sbg.setColor(TdUi.BG_ELEVATED);
+        sbg.setColor(dCard());
         sbg.setCornerRadius(host.dp(TdUi.RADIUS_MD));
-        sbg.setStroke(host.dp(1), host.LINE);
+        sbg.setStroke(host.dp(1), dBorder());
         search.setBackground(sbg);
         search.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {
@@ -131,36 +217,51 @@ final class DrawerPanel {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         slp2.leftMargin = host.dp(16);
         slp2.rightMargin = host.dp(16);
+        slp2.topMargin = host.dp(4);
         slp2.bottomMargin = host.dp(8);
+        search.setVisibility(View.GONE);
         pane.addView(search, slp2);
 
-        LinearLayout newRowWrap = new LinearLayout(host);
-        newRowWrap.setOrientation(LinearLayout.HORIZONTAL);
-        newRowWrap.setGravity(Gravity.CENTER_VERTICAL);
-        newRowWrap.addView(TdIcon.view(host, TdIcon.PLUS, 16, TdUi.BRAND_HOVER));
-        LinearLayout.LayoutParams nrIconLp = new LinearLayout.LayoutParams(host.dp(16), host.dp(16));
-        nrIconLp.rightMargin = host.dp(TdUi.SP_S);
-        newRowWrap.getChildAt(0).setLayoutParams(nrIconLp);
-        TextView newRow = new TextView(host);
-        newRow.setText("新建会话");
-        newRow.setTextColor(TdUi.BRAND_HOVER);
-        newRow.setTextSize(TdUi.FONT_S);
-        newRow.setGravity(Gravity.CENTER_VERTICAL);
-        newRowWrap.addView(newRow, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        newRowWrap.setMinimumHeight(host.dp(TdUi.CELL_HEIGHT));
-        newRowWrap.setPadding(host.dp(TdUi.SP_L), 0, host.dp(TdUi.SP_L), 0);
-        newRowWrap.setOnClickListener(v -> {
+        // 新建对话：宽按钮 + 左侧气泡图标 + 右侧当前头像/下拉箭头
+        LinearLayout newBtn = new LinearLayout(host);
+        newBtn.setOrientation(LinearLayout.HORIZONTAL);
+        newBtn.setGravity(Gravity.CENTER_VERTICAL);
+        newBtn.setMinimumHeight(host.dp(52));
+        newBtn.setPadding(host.dp(16), 0, host.dp(12), 0);
+        newBtn.setBackground(TdUi.boxStroke(dCard(), 14, dBorder(), host));
+        View chatIcon = TdIcon.view(host, TdIcon.CHAT, 18, dText());
+        LinearLayout.LayoutParams cilp = new LinearLayout.LayoutParams(host.dp(18), host.dp(18));
+        cilp.rightMargin = host.dp(10);
+        newBtn.addView(chatIcon, cilp);
+        TextView newLabel = TdUi.text(host, "新建对话", TdUi.FONT_S, dText());
+        newLabel.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        newBtn.addView(newLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        View sep = new View(host);
+        sep.setBackgroundColor(dBorder());
+        LinearLayout.LayoutParams seplp = new LinearLayout.LayoutParams(host.dp(1), host.dp(22));
+        seplp.leftMargin = host.dp(8);
+        seplp.rightMargin = host.dp(10);
+        newBtn.addView(sep, seplp);
+        String curName = currentProfileLabel();
+        TextView avatar = TdUi.avatar(host, initialOf(curName), 28, avatarColor(curName));
+        newBtn.addView(avatar);
+        View chev = TdIcon.view(host, TdIcon.CHEVRON_DOWN, 14, dMuted());
+        LinearLayout.LayoutParams chlp = new LinearLayout.LayoutParams(host.dp(14), host.dp(14));
+        chlp.leftMargin = host.dp(6);
+        newBtn.addView(chev, chlp);
+        newBtn.setOnClickListener(v -> {
             close();
             host.newChat();
         });
-        LinearLayout.LayoutParams nrLp = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams nblp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        nrLp.topMargin = host.dp(TdUi.SP_XS);
-        pane.addView(newRowWrap, nrLp);
+        nblp.leftMargin = host.dp(16);
+        nblp.rightMargin = host.dp(16);
+        nblp.topMargin = host.dp(6);
+        nblp.bottomMargin = host.dp(8);
+        pane.addView(newBtn, nblp);
 
         // 思考过程 / Markdown / 换服务器：都收进右上角的齿轮设置里（openSettings）
-        pane.addView(TdUi.divider(host, TdUi.SP_L));
 
         ScrollView ds = new ScrollView(host);
         scroll = ds;
@@ -191,10 +292,10 @@ final class DrawerPanel {
             public Activity activity() { return host; }
             public LinearLayout container() { return list; }
             public int dp(int v) { return host.dp(v); }
-            public int colorText() { return host.FG; }
-            public int colorMuted() { return host.MUTED; }
-            public int colorAccent() { return host.ACCENT; }
-            public int colorHighlight() { return host.RAISED; }
+            public int colorText() { return dText(); }
+            public int colorMuted() { return dMuted(); }
+            public int colorAccent() { return dAccent(); }
+            public int colorHighlight() { return dHighlight(); }
             public String currentSid() { return host.session.sid; }
             public String str(Object o, String def) { return MainActivity.str(o, def); }
             public boolean boolOf(Object o) { return MainActivity.boolOf(o); }
@@ -218,6 +319,7 @@ final class DrawerPanel {
             public String filter() { return host.sessionFilter; }
             public boolean showArchived() { return host.showArchived; }
             public void setShowArchived(boolean v) { host.showArchived = v; }
+            public boolean onlyUnread() { return onlyUnread; }
         });
 
         ds.addView(list, new ScrollView.LayoutParams(
@@ -330,89 +432,137 @@ final class DrawerPanel {
         return h;
     }
 
-    /** 机器人列表：每个 profile 一行，当前的在用项高亮；点一行即切到该 profile 并重拉会话。 */
+    /** 智能体分区：WebApp 同款标题 + 数量徽标 + 连接状态 + 头像卡片。 */
     void renderBotsSection() {
         if (list == null) return;
-        list.addView(sectionLabel("机器人"));
+        LinearLayout head = new LinearLayout(host);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(host.dp(12), host.dp(16), host.dp(8), host.dp(4));
+        TextView title = TdUi.text(host, "智能体", TdUi.FONT_XS, dMuted());
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        int count = host.profiles.isEmpty() ? 1 : host.profiles.size();
+        TextView badge = TdUi.text(host, String.valueOf(count), TdUi.FONT_XS, dAccent());
+        badge.setGravity(Gravity.CENTER);
+        badge.setPadding(host.dp(7), host.dp(1), host.dp(7), host.dp(1));
+        GradientDrawable bbg = new GradientDrawable();
+        bbg.setColor(TdUi.alpha(dAccent(), 0.20f));
+        bbg.setCornerRadius(host.dp(8));
+        badge.setBackground(bbg);
+        head.addView(badge);
+        View add = TdIcon.view(host, TdIcon.CHAT, 16, dMuted());
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(host.dp(16), host.dp(16));
+        alp.leftMargin = host.dp(8);
+        head.addView(add, alp);
+        add.setOnClickListener(v -> TdToast.show(host, "智能体管理请在 WebApp 里操作"));
+        list.addView(head);
+
         if (host.profiles.isEmpty()) {
-            TextView one = new TextView(host);
-            one.setText(host.profile.isEmpty() ? "default" : host.profile);
-            one.setTextColor(host.ACCENT);
-            one.setTextSize(TdUi.FONT_S);
-            one.setPadding(host.dp(8), host.dp(8), host.dp(8), host.dp(8));
-            list.addView(one);
+            LinearLayout only = new LinearLayout(host);
+            only.setPadding(host.dp(16), host.dp(8), host.dp(16), host.dp(8));
+            TextView one = TdUi.text(host, host.profile.isEmpty() ? "default" : host.profile, TdUi.FONT_S, dText());
+            only.addView(one);
+            list.addView(only);
             return;
         }
-        for (Map<String, Object> p : host.profiles) {
-            list.addView(botRow(p));
-        }
+
+        boolean connected = host.wsReady();
+        LinearLayout status = new LinearLayout(host);
+        status.setOrientation(LinearLayout.HORIZONTAL);
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setMinimumHeight(host.dp(44));
+        status.setPadding(host.dp(12), host.dp(6), host.dp(8), host.dp(6));
+        View dot = new View(host);
+        GradientDrawable dbg = new GradientDrawable();
+        dbg.setShape(GradientDrawable.OVAL);
+        dbg.setColor(connected ? dGreen() : TdUi.WARNING);
+        dot.setBackground(dbg);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(host.dp(6), host.dp(6));
+        dlp.rightMargin = host.dp(8);
+        status.addView(dot, dlp);
+        TextView name = TdUi.text(host, currentProfileLabel(), TdUi.FONT_S, dText());
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        status.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView conn = TdUi.text(host, connected ? "已连接" : "连接中", TdUi.FONT_XS,
+                connected ? dGreen() : TdUi.WARNING);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.leftMargin = host.dp(8);
+        status.addView(conn, clp);
+        View plus = TdIcon.view(host, TdIcon.PLUS, 16, dMuted());
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(host.dp(16), host.dp(16));
+        plp.leftMargin = host.dp(10);
+        status.addView(plus, plp);
+        plus.setOnClickListener(v -> TdToast.show(host, "智能体管理请在 WebApp 里操作"));
+        android.widget.FrameLayout chevBtn = TdIcon.button(host,
+                agentsExpanded ? TdIcon.CHEVRON_UP : TdIcon.CHEVRON_DOWN,
+                14, dMuted(), () -> {
+                    agentsExpanded = !agentsExpanded;
+                    render();
+                });
+        LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(host.dp(44), host.dp(44));
+        vp.leftMargin = host.dp(0);
+        status.addView(chevBtn, vp);
+        status.setOnClickListener(v -> {
+            agentsExpanded = !agentsExpanded;
+            render();
+        });
+        list.addView(status);
+
+        if (!agentsExpanded) return;
+        for (Map<String, Object> p : host.profiles) list.addView(botCard(p));
     }
 
-    private View botRow(final Map<String, Object> p) {
+    private View botCard(final Map<String, Object> p) {
         final String name = str(p.get("name"), "default");
         boolean active = name.equals(host.profile);
-        LinearLayout item = new LinearLayout(host);
-        item.setOrientation(LinearLayout.VERTICAL);
-        item.setPadding(host.dp(8), host.dp(8), host.dp(8), host.dp(8));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(active ? host.RAISED : Color.TRANSPARENT);
-        bg.setCornerRadius(host.dp(12));
-        item.setBackground(bg);
-
-        TextView t = new TextView(host);
-        // 与新版 WebApp 的 agent 行取名顺序一致：ui_meta['hermes-bots'].title → bot_title → display_name → profile id
         String label = ContentFormat.botMetaTitle(p);
-        if (label.isEmpty()) label = str(p.get("bot_title"), str(p.get("title"), ""));
+        if (label == null || label.isEmpty()) label = str(p.get("bot_title"), str(p.get("title"), ""));
         if (label.isEmpty()) label = str(p.get("display_name"), "");
         if (label.isEmpty()) label = name;
-        t.setText(label);
-        t.setTextColor(active ? host.ACCENT : host.FG);
-        t.setTextSize(TdUi.FONT_S);
-        t.setTypeface(Typeface.DEFAULT, active ? Typeface.BOLD : Typeface.NORMAL);
+
+        LinearLayout item = new LinearLayout(host);
+        item.setOrientation(LinearLayout.HORIZONTAL);
+        item.setGravity(Gravity.CENTER_VERTICAL);
+        item.setMinimumHeight(host.dp(64));
+        item.setPadding(host.dp(12), host.dp(10), host.dp(12), host.dp(10));
+        item.setBackground(TdUi.boxStroke(active ? dCardSelected() : dCard(), 14,
+                active ? dBorderSelected() : dBorder(), host));
+
+        TextView avatar = TdUi.avatar(host, initialOf(label), 40, avatarColor(name));
+        LinearLayout.LayoutParams avlp = new LinearLayout.LayoutParams(host.dp(40), host.dp(40));
+        avlp.rightMargin = host.dp(12);
+        item.addView(avatar, avlp);
+
+        LinearLayout col = new LinearLayout(host);
+        col.setOrientation(LinearLayout.VERTICAL);
+        TextView t = TdUi.text(host, label, TdUi.FONT_S, dText());
+        t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
-
-        LinearLayout labelRow = new LinearLayout(host);
-        labelRow.setOrientation(LinearLayout.HORIZONTAL);
-        labelRow.setGravity(Gravity.CENTER_VERTICAL);
-        labelRow.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        if (active) {
-            // 「当前」用弱化标签：品牌色文字 + 16% 品牌底，不抢标题视线
-            TextView cur = TdUi.text(host, "当前", TdUi.FONT_XS, TdUi.BRAND_HOVER);
-            GradientDrawable cbg = new GradientDrawable();
-            cbg.setColor(TdUi.alpha(TdUi.BRAND, 0.16f));
-            cbg.setCornerRadius(host.dp(TdUi.RADIUS_SM));
-            cur.setBackground(cbg);
-            cur.setPadding(host.dp(TdUi.SP_S), 0, host.dp(TdUi.SP_S), 0);
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            clp.leftMargin = host.dp(8);
-            labelRow.addView(cur, clp);
-        }
-        item.addView(labelRow);
-
-        // 第二行：当前 bot 显示真实模型名，其他 bot 显示描述
-        String sub;
-        if (active) {
-            String m = host.currentModel == null || host.currentModel.isEmpty() ? "" : MainActivity.fullModel(host.currentModel);
-            sub = m.isEmpty() ? "当前会话" : m;
-        } else {
-            sub = str(p.get("description"), "");
-        }
-        if (!sub.isEmpty()) {
-            TextView d = new TextView(host);
-            d.setText(sub);
-            d.setTextColor(host.MUTED);
-            d.setTextSize(TdUi.FONT_XS);
-            d.setSingleLine(true);
-            d.setEllipsize(TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            dlp.topMargin = host.dp(2);
-            item.addView(d, dlp);
-        }
+        col.addView(t);
+        String sub = str(p.get("description"), "");
+        if (sub.isEmpty()) sub = active ? "当前会话" : "暂无描述";
+        TextView d = TdUi.text(host, sub, TdUi.FONT_XS, dMuted());
+        d.setSingleLine(true);
+        d.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dlp.topMargin = host.dp(3);
+        col.addView(d, dlp);
+        item.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         item.setOnClickListener(v -> host.switchProfile(name));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = host.dp(4);
+        lp.rightMargin = host.dp(4);
+        lp.topMargin = host.dp(4);
+        lp.bottomMargin = host.dp(4);
+        item.setLayoutParams(lp);
         return item;
     }
+
 }

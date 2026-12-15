@@ -77,6 +77,25 @@ final class StatsPanel {
         // 等间距横排：相邻两项空隙完全相同（LinearLayout+weight 会因项宽不同显得有远有近）
         host.statsRow = new EvenGapRow(host);
         host.statsRow.setPadding(host.dp(10), host.dp(2), host.dp(10), host.dp(2));
+        // 单击回最新消息、双击刷新当前会话（从顶栏中间迁到输入框下方这一栏）
+        final android.view.GestureDetector statsTap = new android.view.GestureDetector(host,
+                new android.view.GestureDetector.SimpleOnGestureListener() {
+                    @Override
+                    public boolean onSingleTapConfirmed(android.view.MotionEvent e) {
+                        if (host.session.sid == null) return true;
+                        host.followBottom = true;
+                        host.scrollBottom();
+                        return true;
+                    }
+
+                    @Override
+                    public boolean onDoubleTap(android.view.MotionEvent e) {
+                        host.refreshCurrentSession();
+                        return true;
+                    }
+                });
+        host.statsRow.setClickable(true);
+        host.statsRow.setOnTouchListener((v, ev) -> statsTap.onTouchEvent(ev));
 
         host.statTurnView = statText("0 轮 0 步");
         LinearLayout c1 = statCell(TdIcon.CLOCK, host.statTurnView);
