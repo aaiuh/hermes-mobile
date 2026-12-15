@@ -102,6 +102,10 @@ public class MainActivity extends Activity {
     final List<Map<String, Object>> searchHits = new ArrayList<>();
     List<Map<String, Object>> msgSessions = new ArrayList<>();
     List<Map<String, Object>> profiles = new ArrayList<>();
+    /** 跨 bot 的置顶会话（新版 WebApp 的 Pinned 段）。 */
+    List<Map<String, Object>> pinnedGlobal = new ArrayList<>();
+    /** 从跨 bot 置顶点进去：切完 bot 要打开的那条会话。 */
+    Map<String, Object> pendingSessionAfterSwitch;
     /** 已归档分区是否展开（默认收起）。 */
     boolean showArchived = false;
 
@@ -182,6 +186,7 @@ public class MainActivity extends Activity {
         archivedSessions = app.archivedSessions;
         msgSessions = app.msgSessions;
         profiles = app.profiles;
+        pinnedGlobal = app.pinnedGlobal;
         client = app.client();
         sessionRepo = new SessionRepository(client);
         sessionLoader = new SessionLoader(client);
@@ -393,6 +398,20 @@ public class MainActivity extends Activity {
     private void loadProfiles() { profileController.load(); }
 
     void autoOpenLast() { sessionStart.autoOpenLast(); }
+
+    /** agent 行语义：打开当前 bot 的 Bot Chat。 */
+    void openBotChat() { sessionStart.openBotChat(); }
+
+    /** 跨 bot 置顶行：换到那条会话所属的 bot 再打开它。 */
+    void openPinned(final Map<String, Object> row) {
+        String prof = str(row.get("profile"), "");
+        if (!prof.isEmpty() && !prof.equals(profile)) {
+            pendingSessionAfterSwitch = row;
+            profileController.switchTo(prof);
+            return;
+        }
+        openSession(row);
+    }
 
     void openForCurrentProfile() { sessionStart.openForCurrentProfile(); }
 

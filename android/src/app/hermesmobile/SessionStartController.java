@@ -64,8 +64,11 @@ final class SessionStartController {
                 final boolean goneFinal = gone;
                 host.ui.post(() -> {
                     if (row != null && !boolOf(row.get("archived")) && prof.equals(host.profile)) {
-                        host.sessions.add(0, row);       // 补回列表（带置顶标记），置顶行不再消失
-                        host.renderDrawer();
+                        // hidden 会话（Bot Chat）属于 agent 行，不再补进会话列表；普通会话照旧补回（带置顶标记）
+                        if (!boolOf(row.get("hidden"))) {
+                            host.sessions.add(0, row);
+                            host.renderDrawer();
+                        }
                         host.openSession(row);
                     } else {
                         if (goneFinal) forgetLastSid(prof);
@@ -118,7 +121,37 @@ final class SessionStartController {
         return;
     }
 
-    /** 先按标题找 bot 的规范会话（Bot Chat），找不到再按 置顶 → 最近 → 占位新建 退化。 */
+    /** agent 行语义：点 bot = 进它的 Bot Chat（切换 bot 后直接走这里）。 */
+    void openBotChat() {
+        openBotChatOrFallback();
+    }
+
+    /** 名册上的 canonical_session：新版 WebApp 用的 Bot Chat 权威入口（REST 不下发）。 */
+    private Map<String, Object> canonicalRow(String prof) {
+        for (Map<String, Object> p : host.profiles) {
+            String pid = str(p.get("name"), str(p.get("id"), ""));
+            if (!prof.equals(pid)) continue;
+            Object cs = p.get("canonical_session");
+            if (!(cs instanceof Map)) return null;
+            Map<?, ?> c = (Map<?, ?>) cs;
+            String id = str(c.get("resolved_id"), "");
+            if (id.isEmpty()) id = str(c.get("id"), "");
+            if (id.isEmpty()) return null;
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", id);
+            row.put("title", str(c.get("title"), "Bot Chat"));
+            row.put("preview", str(c.get("preview"), ""));
+            row.put("last_active_at", c.containsKey("last_active") ? c.get("last_active") : c.get("last_active_at"));
+            row.put("message_count", c.get("message_count"));
+            row.put("hidden", true);
+            row.put("source", "local");
+            return row;
+        }
+        return null;
+    }
+
+    /** 先按「名册 canonical_session」或标题查 bot 的规范会话（Bot Chat），找不到再按 置顶 → 最近 → 占位新建 退化。
+     *  Bot Chat 属于 agent 行，不再塞进会话列表（新版 WebApp 同样把 hidden 行过滤掉）。 */
     private void openBotChatOrFallback() {
         final String prof = host.profile;
         if (!host.wsReady()) {
@@ -129,26 +162,28 @@ final class SessionStartController {
                 return;
             }
         }
+        final Map<String, Object> canonical = canonicalRow(prof);   // 在 UI 线程读 profiles，避免后台线程读列表
         host.bg(() -> {
-            Map<String, Object> found = null;
-            try {
-                List<Map<String, Object>> rows = host.client.sessionByTitle("Bot Chat", prof);
-                if (!rows.isEmpty()) {
-                    found = rows.get(0);
-                    // session.list 的行不带 pinned/archived；Bot Chat 是 hidden 会话，侧栏
-                    // recents 也不会补它。不查详情就会把置顶会话画成普通会话。
-                    String id = str(found.get("id"), str(found.get("session_id"), ""));
-                    try {
-                        Map<String, Object> meta = host.client.sessionMeta(id, prof);
-                        for (String k : new String[]{"pinned", "archived", "hidden", "last_read_at", "last_activity_at"}) {
-                            if (meta.get(k) != null) found.put(k, meta.get(k));
+            Map<String, Object> found = canonical;
+            if (found == null) {
+                try {
+                    List<Map<String, Object>> rows = host.client.sessionByTitle("Bot Chat", prof);
+                    if (!rows.isEmpty()) {
+                        found = rows.get(0);
+                        // session.list 的行不带 pinned/archived；不查详情就拿不到归档态
+                        String id = str(found.get("id"), str(found.get("session_id"), ""));
+                        try {
+                            Map<String, Object> meta = host.client.sessionMeta(id, prof);
+                            for (String k : new String[]{"pinned", "archived", "hidden", "last_read_at", "last_activity_at"}) {
+                                if (meta.get(k) != null) found.put(k, meta.get(k));
+                            }
+                        } catch (Exception metaError) {
+                            HermesClient.log("补 Bot Chat 详情失败: " + metaError.getMessage());
                         }
-                    } catch (Exception metaError) {
-                        HermesClient.log("补 Bot Chat 详情失败: " + metaError.getMessage());
                     }
+                } catch (Exception e) {
+                    HermesClient.log("查找 Bot Chat 失败: " + e.getMessage());
                 }
-            } catch (Exception e) {
-                HermesClient.log("查找 Bot Chat 失败: " + e.getMessage());
             }
             final Map<String, Object> botChat = found;
             host.ui.post(() -> {
@@ -158,9 +193,6 @@ final class SessionStartController {
                     if (row.get("last_active_at") == null && row.get("last_activity_at") != null) {
                         row.put("last_active_at", row.get("last_activity_at"));
                     }
-                    String id = str(row.get("id"), str(row.get("session_id"), ""));
-                    if (!inSessions(id)) host.sessions.add(0, row);
-                    host.renderDrawer();
                     host.openSession(row);
                     return;
                 }

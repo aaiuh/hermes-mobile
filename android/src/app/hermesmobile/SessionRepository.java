@@ -60,7 +60,10 @@ final class SessionRepository {
             return new ArrayList<>(base);
         }
         try {
-            List<Map<String, Object>> all = client.sessionList(profile, true, 200);
+            // 新版 WebApp 的会话列表过滤 hidden：Bot Chat 这类 hidden 会话属于 agent 行、
+            // 不再作为普通会话出现，所以这里也不合并 hidden 行（之前 include_hidden=true
+            // 会把 Bot Chat 当成一条普通会话塞进侧栏）。
+            List<Map<String, Object>> all = client.sessionList(profile, false, 200);
             Map<String, Map<String, Object>> byId = new java.util.HashMap<>();
             for (Map<String, Object> r : base) byId.put(str(r.get("session_id"), str(r.get("id"), "")), r);
             List<Map<String, Object>> merged = new ArrayList<>();

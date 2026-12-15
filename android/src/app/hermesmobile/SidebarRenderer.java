@@ -69,6 +69,12 @@ final class SidebarRenderer {
 
         void markAllRead();
 
+        /** 跨 bot 的置顶会话（新版 WebApp 的 Pinned 段）。 */
+        List<Map<String, Object>> pinnedGlobal();
+
+        /** 打开跨 bot 置顶的会话（必要时先切到它所属的 bot）。 */
+        void openPinned(Map<String, Object> row);
+
         /** 机器人分组由宿主画（它要读 profiles，不属于会话列表）。 */
         void renderBotsSection();
 
@@ -100,6 +106,15 @@ final class SidebarRenderer {
         if (list == null) return;
         list.removeAllViews();
         host.renderBotsSection();
+
+        // 置顶（跨 bot，和 WebApp 的 Pinned 段同一口径：置顶的会话排最前，不属于某个 bot 的列表）
+        if (!host.pinnedGlobal().isEmpty() && host.filter().isEmpty()) {
+            list.addView(sectionLabel("置顶"));
+            for (Map<String, Object> row : host.pinnedGlobal()) {
+                list.addView(drawerRow(row, true));
+                list.addView(TdUi.divider(host.activity(), TdUi.SP_L));
+            }
+        }
 
         // 搜索结果单独成段（服务端全文搜索）
         if (!host.searchHits().isEmpty()) {
@@ -198,6 +213,11 @@ final class SidebarRenderer {
 
     /** 单条会话行：TDesign Cell 三段式 —— 40dp 首字头像 / 标题+预览 / 右侧时间+未读 Badge。 */
     private View drawerRow(final Map<String, Object> row) {
+        return drawerRow(row, false);
+    }
+
+    /** crossProfile=true：跨 bot 置顶行（预览行前标注所属 bot，点击会先切 bot 再打开）。 */
+    private View drawerRow(final Map<String, Object> row, final boolean crossProfile) {
         Activity act = host.activity();
         final String id = host.str(row.get("session_id"), host.str(row.get("id"), ""));
         final boolean current = id.equals(host.currentSid());
@@ -244,8 +264,12 @@ final class SidebarRenderer {
         col.addView(titleRow);
 
         String preview = host.str(row.get("preview"), "");
-        TextView sub = TdUi.text(act, preview.isEmpty() ? host.sourceLabel(host.str(row.get("source"), "")) : preview,
-                TdUi.FONT_XS, TdUi.TEXT_SECONDARY);
+        if (preview.isEmpty()) preview = host.sourceLabel(host.str(row.get("source"), ""));
+        if (crossProfile) {
+            String agent = host.str(row.get("agent_label"), "");
+            if (!agent.isEmpty()) preview = host.join(" · ", agent, preview);
+        }
+        TextView sub = TdUi.text(act, preview, TdUi.FONT_XS, TdUi.TEXT_SECONDARY);
         sub.setSingleLine(true);
         sub.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
@@ -280,12 +304,15 @@ final class SidebarRenderer {
 
         item.setOnClickListener(v -> {
             host.closeDrawer();
-            host.openSession(row);
+            if (crossProfile) host.openPinned(row);
+            else host.openSession(row);
         });
-        item.setOnLongClickListener(v -> {
-            host.sessionMenu(row);
-            return true;
-        });
+        if (!crossProfile) {
+            item.setOnLongClickListener(v -> {
+                host.sessionMenu(row);
+                return true;
+            });
+        }
         return item;
     }
 

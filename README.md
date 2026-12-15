@@ -5,9 +5,9 @@ Hermes Agent 的安卓原生客户端。一个 APK，连上你自己的 Hermes �
 界面全部原生绘制，不依赖 WebView；只使用网关公开的 HTTP / WebSocket 接口，**不需要在服务端安装插件，也不修改 Hermes 本体**。
 
 - 包名：`app.hermesmobile`
-- 体积：约 273 KB（零第三方依赖，仅用系统 API）
+- 体积：约 300 KB（零第三方依赖，仅用系统 API）
 - 最低系统：Android 8.0（API 26）
-- 当前版本：**0.1**
+- 当前版本：**0.11**
 
 ---
 
@@ -15,8 +15,8 @@ Hermes Agent 的安卓原生客户端。一个 APK，连上你自己的 Hermes �
 
 ### 会话
 
-- 多机器人（profile）切换，每个 bot 有独立会话列表
-- 侧栏：最近会话 / 定时任务 / 消息平台 / 已归档
+- 多机器人（agent）切换：点机器人行即进入它的 Bot Chat（与 WebApp 的 agent 行一致；Bot Chat 不占会话列表）
+- 侧栏：置顶（跨 bot）/ 机器人 / 会话 / 定时任务 / 消息平台 / 已归档
 - 置顶、重命名、归档、导出 Markdown、删除
 - 服务端全文搜索，输入即时本地过滤兜底
 - 未读圆点、单条已读、全部已读
@@ -193,6 +193,18 @@ scripts/   test-all.sh、ui_smoke.py、verify-apk.sh、release.sh
 - 消息中的文件附件仅显示文件名，暂不支持下载
 - 模型不支持视觉输入时，网关会在用户消息里回写图片说明；客户端会剥掉这段文字，
   但图片本身仍无法显示（服务端不把图回传给客户端）
+
+---
+
+## 版本记录
+
+| 版本 | 日期 | 摘要 |
+|---|---|---|
+| 0.11 | 2026-12-15 | 对齐新版 WebApp：机器人行即 agent 行，点击进 Bot Chat；hidden 会话不进会话列表；新增跨 bot「置顶」段；名字取 ui_meta 标题、Bot Chat 取名册 canonical_session |
+| 0.10 | 2026-12-10 | 切主题时同步重绘历史，消除聊天区空白 |
+| 0.9 | 2026-12-10 | 切主题/字号时复用已加载的历史，不再重新拉取 |
+
+完整变更见 [CHANGELOG.md](CHANGELOG.md)；历史安装包在 [Releases](https://github.com/aaiuh/hermes-mobile/releases)。
 
 ---
 

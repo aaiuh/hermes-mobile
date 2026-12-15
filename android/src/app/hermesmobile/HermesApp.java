@@ -28,6 +28,8 @@ public final class HermesApp extends Application {
     final java.util.List<java.util.Map<String, Object>> archivedSessions = new java.util.ArrayList<>();
     final java.util.List<java.util.Map<String, Object>> msgSessions = new java.util.ArrayList<>();
     final java.util.List<java.util.Map<String, Object>> profiles = new java.util.ArrayList<>();
+    /** 跨 bot 的置顶会话（Pinned 段，重建后也不用重拉）。 */
+    final java.util.List<java.util.Map<String, Object>> pinnedGlobal = new java.util.ArrayList<>();
     /**
      * 当前会话的身份状态。
      *

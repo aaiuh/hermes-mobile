@@ -132,7 +132,7 @@ final class SessionOpenController {
             TdToast.show(host, "还没有打开的会话");
             return;
         }
-        if (!findRow(host.session.sid)) {
+        if (!findRow(host.session.sid) && host.session.row == null) {
             host.loadSessions();
             TdToast.show(host, "会话列表已刷新");
             return;
@@ -150,6 +150,10 @@ final class SessionOpenController {
                 host.openSession(row);
                 return;
             }
+        }
+        // 不在侧栏列表里（Bot Chat 这类 hidden 会话归 agent 行，列表里没有）：用当前会话自己的行重载
+        if (host.session.row != null && host.session.sid.equals(sidOf(host.session.row))) {
+            host.openSession(host.session.row);
         }
     }
 

@@ -207,6 +207,8 @@ final class DrawerPanel {
             public void sessionMenu(Map<String, Object> row) { host.sessionMenu(row); }
             public void closeDrawer() { DrawerPanel.this.close(); }
             public void markAllRead() { DrawerPanel.this.markAllRead(); }
+            public List<Map<String, Object>> pinnedGlobal() { return host.pinnedGlobal; }
+            public void openPinned(Map<String, Object> row) { host.openPinned(row); }
             public void renderBotsSection() { DrawerPanel.this.renderBotsSection(); }
             public CronSection cronSection() { return cronSection; }
             public List<Map<String, Object>> sessions() { return host.sessions; }
@@ -358,9 +360,11 @@ final class DrawerPanel {
         item.setBackground(bg);
 
         TextView t = new TextView(host);
-        String label = str(p.get("bot_title"), str(p.get("title"), ""));
+        // 与新版 WebApp 的 agent 行取名顺序一致：ui_meta['hermes-bots'].title → bot_title → display_name → profile id
+        String label = ContentFormat.botMetaTitle(p);
+        if (label.isEmpty()) label = str(p.get("bot_title"), str(p.get("title"), ""));
         if (label.isEmpty()) label = str(p.get("display_name"), "");
-        if (label.isEmpty()) label = name;   // 侧栏只展示显示名，不再拼 profile id
+        if (label.isEmpty()) label = name;
         t.setText(label);
         t.setTextColor(active ? host.ACCENT : host.FG);
         t.setTextSize(TdUi.FONT_S);

@@ -184,8 +184,20 @@ final class ContentFormat {
 
     // ---------------- profile 显示名 ----------------
 
+    /** Bot Mode 配置里的机器人名：profile.yaml 的 ui_meta['hermes-bots'].title（新版 WebApp 优先用它）。 */
+    static String botMetaTitle(Map<String, Object> p) {
+        if (p == null) return "";
+        Object ui = p.get("ui_meta");
+        if (!(ui instanceof Map)) return "";
+        Object bots = ((Map<?, ?>) ui).get("hermes-bots");
+        if (!(bots instanceof Map)) return "";
+        Object t = ((Map<?, ?>) bots).get("title");
+        return t == null ? "" : String.valueOf(t).trim();
+    }
+
     /**
-     * profile 的显示名：优先 bot_title，其次 display_name，最后 title，都没有才退回 id。
+     * profile 的显示名：优先 ui_meta 的 Bot Mode 标题，其次 bot_title，再次 display_name / title，
+     * 最后才退回 id。与新版 WebApp 的 agent 行取名顺序一致。
      *
      * 注意网关对 bot_title / title 常返回**空串**而不是 null，
      * 所以这里逐个跳过空值再往下找，否则侧栏机器人行会显示成空白。
@@ -196,7 +208,8 @@ final class ContentFormat {
             for (Map<String, Object> p : profiles) {
                 String pid = str(p.get("name"), str(p.get("id"), ""));
                 if (!id.equals(pid)) continue;
-                String d = str(p.get("bot_title"), "");
+                String d = botMetaTitle(p);
+                if (d.isEmpty()) d = str(p.get("bot_title"), "");
                 if (d.isEmpty()) d = str(p.get("display_name"), "");
                 if (d.isEmpty()) d = str(p.get("title"), "");
                 if (!d.isEmpty()) return d;

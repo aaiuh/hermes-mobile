@@ -53,6 +53,35 @@ public final class ContentFormatTest {
         ok("profileDisplayName 跳过空串", "FN Assistant".equals(
                 ContentFormat.profileDisplayName(profs, "default")), null);
 
+        // 新版 WebApp 的 agent 行：ui_meta['hermes-bots'].title 优先于 bot_title / display_name
+        Map<String, Object> p2 = new LinkedHashMap<>();
+        p2.put("name", "mini");
+        p2.put("bot_title", "旧标题");
+        p2.put("display_name", "Hermes Mobile");
+        Map<String, Object> bots = new LinkedHashMap<>();
+        bots.put("title", "Hermes Mobile Bot");
+        Map<String, Object> uiMeta = new LinkedHashMap<>();
+        uiMeta.put("hermes-bots", bots);
+        p2.put("ui_meta", uiMeta);
+        List<Map<String, Object>> profs2 = new ArrayList<>();
+        profs2.add(p2);
+        ok("profileDisplayName 优先 ui_meta 标题", "Hermes Mobile Bot".equals(
+                ContentFormat.profileDisplayName(profs2, "mini")), null);
+
+        // ui_meta 里没有 title 时继续往下取 display_name
+        Map<String, Object> p3 = new LinkedHashMap<>();
+        p3.put("name", "mini");
+        p3.put("display_name", "Hermes Mobile");
+        Map<String, Object> emptyBots = new LinkedHashMap<>();
+        emptyBots.put("title", "");
+        Map<String, Object> uiMeta3 = new LinkedHashMap<>();
+        uiMeta3.put("hermes-bots", emptyBots);
+        p3.put("ui_meta", uiMeta3);
+        List<Map<String, Object>> profs3 = new ArrayList<>();
+        profs3.add(p3);
+        ok("ui_meta 空标题回退 display_name", "Hermes Mobile".equals(
+                ContentFormat.profileDisplayName(profs3, "mini")), null);
+
         // 时间：秒与毫秒都要认
         ok("timeLabel(0) == 空", ContentFormat.timeLabel(0).isEmpty(), ContentFormat.timeLabel(0));
 

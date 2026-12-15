@@ -181,6 +181,17 @@ public final class HermesClient {
         return out;
     }
 
+    /** 机器人名册（WS RPC profiles.list）：每行带 canonical_session / last_session / ui_meta。
+     *  新版 WebApp 的 agent 行就用这份数据：canonical_session 是该 bot 的「Bot Chat」权威入口
+     *  （REST /api/profiles 不下发这几个字段）。 */
+    @SuppressWarnings("unchecked")
+    public List<Map<String, Object>> profilesRoster() throws Exception {
+        Map<String, Object> res = rpc("profiles.list", new LinkedHashMap<String, Object>(), 20000);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Object o : Json.getList(res, "profiles")) out.add((Map<String, Object>) o);
+        return out;
+    }
+
     /** WebApp 侧栏的同一份数据：最近会话 / 定时任务 / 消息平台 三个切片。
      *  参数与 desktop 端 SIDEBAR_EXCLUDED_SOURCES、MESSAGING_EXCLUDED_SOURCES 保持一致，
      *  否则两边列表会不一样（App 里冒出 cron、oneshot，或者漏掉微信会话）。 */
