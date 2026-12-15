@@ -399,32 +399,6 @@ final class SidebarRenderer {
         return item;
     }
 
-    /** 带右侧动作按钮的分组标题（例如「会话 … 全部已读」）。 */
-    private View sectionLabelRow(String text, String action, Runnable onClick) {
-        Activity act = host.activity();
-        LinearLayout row = new LinearLayout(act);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(host.dp(TdUi.CELL_HEIGHT));
-        row.setPadding(host.dp(TdUi.SP_M), host.dp(TdUi.SP_L), host.dp(TdUi.SP_M), host.dp(TdUi.SP_XS));
-
-        TextView h = new TextView(act);
-        h.setText(text);
-        h.setTextColor(host.colorMuted());
-        h.setTextSize(TdUi.FONT_XS);
-        h.setTypeface(Typeface.DEFAULT, Typeface.NORMAL);
-        row.addView(h, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView a = new TextView(act);
-        a.setText(action);
-        a.setTextColor(host.colorAccent());
-        a.setTextSize(TdUi.FONT_XS);
-        a.setPadding(host.dp(8), 0, 0, 0);
-        a.setOnClickListener(v -> onClick.run());
-        row.addView(a);
-        return row;
-    }
-
     /** 分组小标题。 */
     private TextView sectionLabel(String text) {
         TextView h = new TextView(host.activity());

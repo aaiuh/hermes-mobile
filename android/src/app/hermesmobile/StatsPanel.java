@@ -226,103 +226,12 @@ final class StatsPanel {
         host.statPctView.setText(Math.round(pct * 100) + "%");
     }
 
-    /** 点开统计弹窗：先现拉一次最新数据，再渲染。 */
-    private void fetchStatsThen(final Runnable render) {
-        final String sid = host.session.sid;
-        final String prof = host.profile;
-        if (sid == null) {
-            render.run();
-            return;
-        }
-        host.bg(() -> {
-            try {
-                final Map<String, Object> s = host.client.stats(sid, prof);
-                host.ui.post(() -> {
-                    apply(s);
-                    render.run();
-                });
-            } catch (Exception e) {
-                host.ui.post(render);
-            }
-        });
-    }
-
-    private void showStatsDialog() {
-        fetchStatsThen(this::renderStatsDialog);
-    }
-
-    private void showTokenDialog() {
-        fetchStatsThen(this::renderTokenDialog);
-    }
-
-    private void showContextDialog() {
-        fetchStatsThen(this::renderContextDialog);
-    }
-
-    private void renderStatsDialog() {
-        StringBuilder b = new StringBuilder();
-        b.append("轮次：").append(host.userTurns).append(" 轮\n");
-        b.append("步数：").append(host.stepCount).append("（模型调用 + 工具调用）\n\n");
-        double lat = host.lastStats == null ? 0 : MainActivity.num(host.lastStats.get("avg_latency_s"));
-        double tps = host.lastStats == null ? 0 : MainActivity.num(host.lastStats.get("tokens_per_s"));
-        long calls = host.lastStats == null ? 0 : lng(host.lastStats.get("api_calls"));
-        long comp = host.lastStats == null ? 0 : lng(host.lastStats.get("compression_count"));
-        b.append("模型用时（每次调用平均）：").append(lat > 0 ? String.format(Locale.US, "%.1f 秒", lat) : "—").append("\n");
-        b.append("输出速度：").append(tps > 0 ? String.format(Locale.US, "%.0f tok/s", tps) : "—").append("\n");
-        b.append("API 调用：").append(calls).append(" 次\n");
-        b.append("上下文压缩：").append(comp).append(" 次\n\n");
-        b.append("TTFT、工具调用耗时：网关未提供");
-        Dialogs.message(host, "会话统计", b.toString(), new String[]{"知道了"}, new Runnable[]{null});
-    }
-
-    private void renderTokenDialog() {
-        StringBuilder b = new StringBuilder();
-        long in = lng(host.lastStats == null ? null : host.lastStats.get("input_tokens"));
-        long out = lng(host.lastStats == null ? null : host.lastStats.get("output_tokens"));
-        long cr = lng(host.lastStats == null ? null : host.lastStats.get("cache_read_tokens"));
-        long cw = lng(host.lastStats == null ? null : host.lastStats.get("cache_write_tokens"));
-        long total = lng(host.lastStats == null ? null : host.lastStats.get("total_tokens"));
-        if (total <= 0) total = in + out;
-        long promptTotal = in + cr + cw;
-        int hit = promptTotal > 0 ? (int) Math.round(cr * 100.0 / promptTotal) : 0;
-        b.append("总量：").append(String.format(Locale.US, "%,d", total)).append("\n\n");
-        b.append("未缓存输入：").append(String.format(Locale.US, "%,d", in)).append("\n");
-        b.append("缓存读取：").append(String.format(Locale.US, "%,d", cr)).append("\n");
-        if (cw > 0) b.append("缓存写入：").append(String.format(Locale.US, "%,d", cw)).append("\n");
-        b.append("输出：").append(String.format(Locale.US, "%,d", out)).append("\n\n");
-        b.append("缓存命中率：").append(hit).append("%");
-        if (total == 0 && in == 0 && out == 0 && cr == 0) {
-            b.append("\n\n说明：这些计数由内核在内存里维护，切换模型或重建会话后会从零重新累计；")
-                    .append("本轮跑完一轮就会重新有数。轮数/步数来自会话记录，不受影响。");
-        }
-        Dialogs.message(host, "Token 用量", b.toString(), new String[]{"知道了"}, new Runnable[]{null});
-    }
-
-    private void renderContextDialog() {
-        long ctx = lng(host.lastStats == null ? null : host.lastStats.get("context_tokens"));
-        long len = lng(host.lastStats == null ? null : host.lastStats.get("context_length"));
-        long comp = lng(host.lastStats == null ? null : host.lastStats.get("compression_count"));
-        String src = host.lastStats == null ? "" : str(host.lastStats.get("context_source"), "");
-        int pct = len > 0 ? (int) Math.round(ctx * 100.0 / len) : 0;
-        StringBuilder b = new StringBuilder();
-        b.append("已用：").append(fmtTokens(ctx)).append(" / ").append(len > 0 ? fmtTokens(len) : "未知");
-        b.append("（").append(pct).append("%）\n\n");
-        b.append("上下文压缩：").append(comp).append(" 次\n");
-        if (!src.isEmpty()) b.append("来源：").append(src).append("\n");
-        b.append("\n系统提示 / 工具定义 / 聊天消息明细：网关未提供");
-        Dialogs.message(host, "上下文已用 " + pct + "%", b.toString(), new String[]{"知道了"}, new Runnable[]{null});
-    }
-
     /** 数字取 long；无法解析按 0 处理（longOf 的 0 值版本，避免两份解析逻辑）。 */
     private static long lng(Object v) {
         Long n = MainActivity.longOf(v);
         return n == null ? 0L : n;
     }
 
-    private static String fmtTokens(long n) {
-        if (n >= 1_000_000) return String.format(Locale.US, "%.1fM", n / 1_000_000.0);
-        if (n >= 1_000) return Math.round(n / 1000.0) + "K";
-        return String.valueOf(n);
-    }
+
 
 }

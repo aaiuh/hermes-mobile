@@ -52,6 +52,7 @@ final class Notifier {
      * @param text      正文，最好是助手回复的首句
      * @param sid       点开要回到的会话 id，可为 null
      */
+    @SuppressWarnings("deprecation")
     static void post(Context c, String requestId, String title, String text, String sid) {
         ensureChannel(c);
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);

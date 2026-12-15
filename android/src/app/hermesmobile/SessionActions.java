@@ -25,30 +25,22 @@ final class SessionActions {
         this.host = host;
     }
 
-    /** 长按消息：复制 / 引用回复 / 朗读。 */
-    void messageMenu(final String text) {
-        if (text == null || text.trim().isEmpty()) return;
-        Dialogs.list(host, "消息", new String[]{"复制", "引用回复", "朗读"}, which -> {
-            if (which == 0) {
-                host.copyText(text);
-            } else if (which == 1) {
-                String one = text.trim().replaceAll("\\s+", " ");
-                if (one.length() > 120) one = one.substring(0, 120) + "…";
-                String quoted = "> " + one + "\n\n";
-                if (host.input == null) return;
-                String cur = host.input.getText().toString();
-                host.input.setText(quoted + cur);
-                host.input.setSelection(host.input.getText().length());
-                host.paintSendButton();
-            } else if (which == 2) {
-                speak(text);
-            }
-        });
+    /** 引用回复：把消息压成引用块塞进输入框开头。 */
+    void quote(final String text) {
+        if (text == null) return;
+        String one = text.trim().replaceAll("\\s+", " ");
+        if (one.length() > 120) one = one.substring(0, 120) + "…";
+        String quoted = "> " + one + "\n\n";
+        if (host.input == null) return;
+        String cur = host.input.getText().toString();
+        host.input.setText(quoted + cur);
+        host.input.setSelection(host.input.getText().length());
+        host.paintSendButton();
     }
 
     private android.speech.tts.TextToSpeech tts;
 
-    private void speak(final String text) {
+    void readAloud(final String text) {
         try {
             if (tts == null) {
                 tts = new android.speech.tts.TextToSpeech(host, status -> {
@@ -59,6 +51,14 @@ final class SessionActions {
             tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "hermes-msg");
         } catch (Exception e) {
             TdToast.show(host, "朗读不可用：" + e.getMessage());
+        }
+    }
+
+    /** Activity 销毁时释放朗读引擎。 */
+    void shutdown() {
+        if (tts != null) {
+            try { tts.stop(); tts.shutdown(); } catch (Exception ignored) { }
+            tts = null;
         }
     }
 

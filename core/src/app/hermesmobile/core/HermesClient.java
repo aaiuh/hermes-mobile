@@ -303,6 +303,8 @@ public final class HermesClient {
 
     /** 触发请求已送达网关，但网关同步执行导致读超时：任务实际上已经跑起来了。 */
     public static final class TriggerSubmitted extends IOException {
+        private static final long serialVersionUID = 1L;
+
         TriggerSubmitted(Throwable cause) {
             super("任务已提交，网关正在执行", cause);
         }

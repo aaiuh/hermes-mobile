@@ -44,34 +44,50 @@ public final class LinkTouch extends LinkMovementMethod {
         this.copySink = sink;
     }
 
+    private ClickableSpan downSpan;
+
     @Override
     public boolean onTouchEvent(TextView widget, Spannable buffer, MotionEvent event) {
         final int action = event.getActionMasked();
-        final int x = (int) event.getX();
-        final int y = (int) event.getY();
-
         if (action == MotionEvent.ACTION_DOWN) {
-            final ClickableSpan span = findSpan(widget, buffer, x, y);
-            longFired = false;
-            if (span != null) {
-                final String text = span instanceof URLSpan
-                        ? ((URLSpan) span).getURL()
-                        : buffer.subSequence(buffer.getSpanStart(span),
-                        buffer.getSpanEnd(span)).toString();
-                handler.postDelayed(() -> {
-                    longFired = true;
-                    if (copySink != null) copySink.copy(text);
-                }, 420);
-            }
-        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             handler.removeCallbacksAndMessages(null);
-            if (longFired) {
-                // 长按已经复制过，别再把这次抬手当成点击（避免又开一次浏览器）
-                longFired = false;
-                return true;
+            longFired = false;
+            downSpan = null;
+            final int x = (int) event.getX();
+            final int y = (int) event.getY();
+            final ClickableSpan span = findSpan(widget, buffer, x, y);
+            if (span == null) {
+                // 非链接/代码块：不消费，让 TextView 自己处理长按选词和滚动
+                return false;
             }
+            downSpan = span;
+            final String text = span instanceof URLSpan
+                    ? ((URLSpan) span).getURL()
+                    : buffer.subSequence(buffer.getSpanStart(span),
+                    buffer.getSpanEnd(span)).toString();
+            handler.postDelayed(() -> {
+                longFired = true;
+                if (copySink != null) copySink.copy(text);
+            }, 420);
+            return true;
         }
-        return super.onTouchEvent(widget, buffer, event);
+        if (action == MotionEvent.ACTION_MOVE) {
+            return downSpan != null;
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            handler.removeCallbacksAndMessages(null);
+            if (downSpan == null) return false;
+            final ClickableSpan span = downSpan;
+            downSpan = null;
+            if (action == MotionEvent.ACTION_UP && !longFired) {
+                final ClickableSpan up = findSpan(widget, buffer,
+                        (int) event.getX(), (int) event.getY());
+                if (up == span) span.onClick(widget);
+            }
+            longFired = false;
+            return true;
+        }
+        return false;
     }
 
     private static ClickableSpan findSpan(TextView widget, Spannable buffer, int x, int y) {

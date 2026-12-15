@@ -31,7 +31,8 @@ final class MessageRenderer {
         int muted();
         int userBg();
         int codeBg();
-        void longPress(String text);
+        void quote(String text);
+        void speak(String text);
         void copyText(String text);
         void hideEmpty();
         void scrollBottom();
@@ -158,10 +159,7 @@ final class MessageRenderer {
         b.setBackground(bg);
         b.setElevation(0);      // 气泡不用投影
         b.setMaxWidth((int) (context.getResources().getDisplayMetrics().widthPixels * 0.85f));
-        b.setOnLongClickListener(v -> {
-            host.longPress(text);
-            return true;
-        });
+        attachSelectionMenu(b, text);
         row.addView(b);
         if (text != null && !text.trim().isEmpty()) outer.addView(row);
 
@@ -223,10 +221,7 @@ final class MessageRenderer {
         t.setTextIsSelectable(true);
         t.setPadding(0, dp(TdUi.SP_XS), 0, 0);
         final String original = text;
-        t.setOnLongClickListener(v -> {
-            host.longPress(original);
-            return true;
-        });
+        attachSelectionMenu(t, original);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(TdUi.SP_M);
@@ -237,5 +232,44 @@ final class MessageRenderer {
     }
 
 
+
+    /** 选区菜单：保留系统复制，额外提供引用回复 / 朗读。 */
+    private void attachSelectionMenu(final TextView tv, final String fullText) {
+        tv.setCustomSelectionActionModeCallback(new android.view.ActionMode.Callback() {
+            private final int quoteId = android.view.Menu.FIRST + 1;
+            private final int speakId = android.view.Menu.FIRST + 2;
+
+            @Override
+            public boolean onCreateActionMode(android.view.ActionMode mode, android.view.Menu menu) {
+                menu.add(android.view.Menu.NONE, quoteId, 10, "引用回复");
+                menu.add(android.view.Menu.NONE, speakId, 11, "朗读");
+                return true;
+            }
+
+            @Override
+            public boolean onPrepareActionMode(android.view.ActionMode mode, android.view.Menu menu) {
+                return false;
+            }
+
+            @Override
+            public boolean onActionItemClicked(android.view.ActionMode mode, android.view.MenuItem item) {
+                if (item.getItemId() == quoteId) {
+                    host.quote(fullText);
+                    mode.finish();
+                    return true;
+                }
+                if (item.getItemId() == speakId) {
+                    host.speak(fullText);
+                    mode.finish();
+                    return true;
+                }
+                return false;
+            }
+
+            @Override
+            public void onDestroyActionMode(android.view.ActionMode mode) {
+            }
+        });
+    }
 
 }

@@ -347,7 +347,8 @@ public class MainActivity extends Activity {
         sessionActions.sessionMenu(row);
     }
 
-    void messageMenu(String text) { sessionActions.messageMenu(text); }
+    void quote(String text) { sessionActions.quote(text); }
+    void speak(String text) { sessionActions.readAloud(text); }
 
     /** 统一的失败提示（后台线程里调用）。 */
     void fail(String what, Exception e) {
@@ -690,6 +691,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (sessionActions != null) sessionActions.shutdown();
         Teardown.run(cards == null ? null : cards::stop, ui, net, client,
                 isFinishing(), isChangingConfigurations());
     }

@@ -173,7 +173,9 @@ final class MainHosts {
 
             public int codeBg() { return m.CODE_BG; }
 
-            public void longPress(String text) { m.messageMenu(text); }
+            public void quote(String text) { m.quote(text); }
+
+            public void speak(String text) { m.speak(text); }
 
             public void copyText(String text) { m.copyText(text); }
 

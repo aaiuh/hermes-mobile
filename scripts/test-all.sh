@@ -11,14 +11,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-TC=/vol1/@appshare/Harness/toolchain
-export JAVA_HOME="$TC/jdk-17.0.21.1+2"
+TC="${HERMES_ANDROID_TOOLCHAIN:-/vol1/devtools}"
+export JAVA_HOME="$TC/jdk"
 export PATH="$JAVA_HOME/bin:$PATH"
 export LANG=C.UTF-8 LC_ALL=C.UTF-8
-AJ=$(ls "$TC"/sdk/platforms/*/android.jar | sort -V | tail -1)
+AJ=$(ls "$TC"/android-build/sdk/platforms/*/android.jar | sort -V | tail -1)
 
-OUT=/tmp/hermes-tests
-rm -rf "$OUT" && mkdir -p "$OUT/core" "$OUT/ui"
+OUT=$(mktemp -d "${TMPDIR:-/tmp}/hermes-tests-XXXXXX")
+mkdir -p "$OUT/core" "$OUT/ui"
 
 echo "== 编译 core + host 探针 =="
 find core/src host -name '*.java' | sed 's/.*/"&"/' > "$OUT/srcs.txt"
